@@ -64,7 +64,9 @@ exports.createSubject = D.wrap(async (req, res) => {
         courseId: course._id,
         termId: term._id,
         classGroupId: classId,
-        credits: Number(req.body.credits) || 0
+        credits: Number(req.body.credits) || 0,
+        // Stored on the subject so other subjects sharing the term keep their own minimum.
+        ...(req.body.attendanceThreshold !== undefined ? { minimumAttendancePercent: threshold } : {})
     });
     await D.audit(req, 'CREATE_SUBJECT', 'CourseOffering', doc.id, { name, code, classId });
     ok(res, { subject: S.subjectView(await A.populated(CourseOffering.findById(doc._id))) }, 201);
@@ -86,11 +88,14 @@ exports.updateSubject = D.wrap(async (req, res) => {
         if (!Number.isFinite(credits) || credits < 0) A.fail(400, 'Credits must be a nonnegative number.');
         doc.credits = credits;
     }
+    if (req.body.attendanceThreshold !== undefined) {
+        // Per-subject minimum. Changing it no longer rewrites the minimum of every subject in the term.
+        const threshold = Number(req.body.attendanceThreshold);
+        if (!Number.isFinite(threshold) || threshold < 1 || threshold > 100)
+            A.fail(400, 'Minimum attendance must be between 1 and 100.');
+        doc.minimumAttendancePercent = threshold;
+    }
     await doc.save();
-    if (req.body.attendanceThreshold !== undefined)
-        await require('../services/attendanceAnalyticsService').setSetting(req, String(doc.termId), {
-            minimumAttendancePercent: Number(req.body.attendanceThreshold)
-        });
     await D.audit(req, 'UPDATE_SUBJECT', 'CourseOffering', doc.id, req.body);
     ok(res, { subject: S.subjectView(await A.populated(CourseOffering.findById(doc._id))) });
 });

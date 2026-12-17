@@ -22,14 +22,36 @@ exports.manual = D.wrap(async (req, res) => {
         201
     );
 });
+const CONCURRENCY = 3;
+const DEADLINE_MS = Number(process.env.FACE_BATCH_DEADLINE_MS) || 180000;
+// Runs fn over items with limited parallelism; results keep input order. Fails fast on the first error.
+async function mapLimited(items, limit, fn) {
+    const results = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < items.length) {
+            const index = next++;
+            results[index] = await fn(items[index]);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+function withDeadline(promise, ms) {
+    let timer;
+    const deadline = new Promise((resolve, reject) => {
+        timer = setTimeout(
+            () => reject({ status: 504, publicMessage: 'Face recognition took too long. Try fewer or smaller photos.', code: 'FACE_TIMEOUT' }),
+            ms
+        );
+    });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
 async function recognise(req, images, single) {
-    if (
-        !Array.isArray(images) ||
-        images.length < 1 ||
-        images.length > 20 ||
-        images.some((i) => typeof i !== 'string' || !i.startsWith('data:image/'))
-    )
-        A.fail(400, 'Provide between 1 and 20 images.');
+    if (!Array.isArray(images) || images.length < 1 || images.length > 20) A.fail(400, 'Provide between 1 and 20 images.');
+    // Verify every upload is a real image before the batch session or roster is touched.
+    const { decodeImage } = require('../utils/images');
+    images.forEach((image) => decodeImage(image));
     const session = await B.ensure(req);
     req.params.id = session.id;
     const doc = await A.canMark(req, session);
@@ -38,10 +60,13 @@ async function recognise(req, images, single) {
         matches = new Map();
     let unrecognizedCount = 0,
         totalFaces = 0;
-    for (const image of images) {
-        const result = await (single
-            ? face.recognizeFace(image, candidates)
-            : face.recognizeMultipleFaces(image, candidates));
+    const results = await withDeadline(
+        mapLimited(images, CONCURRENCY, (image) =>
+            single ? face.recognizeFace(image, candidates) : face.recognizeMultipleFaces(image, candidates)
+        ),
+        DEADLINE_MS
+    );
+    for (const result of results) {
         if (!result.success)
             A.fail(result.httpStatus || 400, result.message || 'Face recognition failed.', result.code);
         const rows = single ? result.students : result.recognizedStudents;

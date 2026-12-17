@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const { createObjectCsvStringifier } = require('csv-writer');
 const A = require('./academicService');
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -19,8 +20,8 @@ function columns(report) {
     return [
         textColumn('type', 'Report type', () => m.reportLabel), textColumn('scope', 'Role/data scope', () => m.scope),
         textColumn('term', 'Academic term', () => m.term.name), textColumn('period', 'Period', () => m.period),
-        textColumn('from', 'From (inclusive, Asia/Kolkata)', () => m.from), textColumn('to', 'To (inclusive, Asia/Kolkata)', () => m.to),
-        textColumn('generated', 'Generated (Asia/Kolkata)', () => m.generatedAtCampus),
+        textColumn('from', 'From (inclusive, ' + CAMPUS.TIMEZONE + ')', () => m.from), textColumn('to', 'To (inclusive, ' + CAMPUS.TIMEZONE + ')', () => m.to),
+        textColumn('generated', 'Generated (' + CAMPUS.TIMEZONE + ')', () => m.generatedAtCampus),
         textColumn('filters', 'Selected filters', () => Object.entries(m.filterLabels).map(([key, value]) => key + ': ' + value).join('; ') || 'All permitted records in selected term'),
         textColumn('class', 'Class', r => r.classGroup?.label || (m.reportType === 'institution' ? 'All selected classes' : 'Unavailable class')),
         textColumn('section', 'Section', r => r.classGroup?.section || ''),

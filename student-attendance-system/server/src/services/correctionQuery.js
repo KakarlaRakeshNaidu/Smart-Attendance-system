@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const mongoose = require('mongoose');
 const A = require('./academicService');
 const { LectureSession } = require('../models/Academic');
@@ -103,6 +104,6 @@ async function list(req) {
     return { items: result.items.map(s => ({ ...publicRequest(s.requests, s), sessionId: String(s._id), offeringId: s.offeringId,
         course: s.course, term: s.term, classGroup: s.classGroup, teacher: s.teacher, student: s.student,
         scheduledStart: s.scheduledStart, scheduledEnd: s.scheduledEnd, canReview: canReview(req, s, s.requests, s) })),
-        pagination: { page: q.page, limit: q.limit, total, pages: Math.ceil(total / q.limit) }, timezone: 'Asia/Kolkata' };
+        pagination: { page: q.page, limit: q.limit, total, pages: Math.ceil(total / q.limit) }, timezone: CAMPUS.TIMEZONE };
 }
 module.exports = { authority, identity, validate, effectiveState, canReview, publicRequest, list };

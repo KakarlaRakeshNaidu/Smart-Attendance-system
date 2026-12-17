@@ -1,10 +1,11 @@
+const CAMPUS = require('../config/campus');
 const Attendance = require('../models/Attendance');
 const { LectureSession } = require('../models/Academic');
 const A = require('./academicService');
 
 const dayRange = value => {
     const day = A.day(value);
-    return { start:new Date(day + 'T00:00:00+05:30'), end:new Date(day + 'T23:59:59.999+05:30') };
+    return { start:CAMPUS.dayStart(day), end:CAMPUS.dayEnd(day) };
 };
 // Read projections only: LectureSession remains the authoritative session record.
 async function read(req, from, to) {
@@ -42,12 +43,11 @@ async function read(req, from, to) {
     return result.sort((a,b) => new Date(b.date) - new Date(a.date) || String(a._id).localeCompare(String(b._id)));
 }
 function csv(documents) {
-    const columns = ['S.No','Record type','Legacy record ID','Session ID','Start (Asia/Kolkata)','End (Asia/Kolkata)','Teacher ID','Subject','Term','Class','Section','Session state','Finalised','Student ID','Name','Status','Time Marked'];
-    const escape = value => {const text = String(value ?? '');return '"' + (/^[=+@-]/.test(text) ? "'" : '') + text.replace(/"/g,'""') + '"';};
-    const campus = value => value ? new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Kolkata'}) : '';
+    const columns = ['S.No','Record type','Legacy record ID','Session ID','Start (' + CAMPUS.TIMEZONE + ')','End (' + CAMPUS.TIMEZONE + ')','Teacher ID','Subject','Term','Class','Section','Session state','Finalised','Student ID','Name','Status','Time Marked'];
+    const campus = CAMPUS.campusDateTime;
     const rows = [];
     for (const d of documents) for (const r of d.records) rows.push([rows.length+1,d.recordType,d.sessionId ? '' : String(d._id),d.sessionId || '',
         campus(d.date),campus(d.scheduledEnd),String(d.teacherId),d.subject,d.term,d.class,d.section,d.state,d.finalised ?? '',r.studentRollNo,r.studentName,r.status,campus(r.markedAt)]);
-    return [columns,...rows].map(row => row.map(escape).join(',')).join('\r\n');
+    return require('../utils/csv').table([columns,...rows]);
 }
 module.exports = { read,csv,dayRange };

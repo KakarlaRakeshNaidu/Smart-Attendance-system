@@ -17,7 +17,7 @@ const subjectView = (doc) => ({
     class: doc.classGroupId ? classView(doc.classGroupId) : null,
     academicSession: doc.termId?.name,
     credits: doc.credits || 0,
-    attendanceThreshold: doc.termId?.minimumAttendancePercent ?? 75,
+    attendanceThreshold: doc.minimumAttendancePercent ?? doc.termId?.minimumAttendancePercent ?? 75,
     status: doc.state
 });
 async function term(name, threshold = 75) {

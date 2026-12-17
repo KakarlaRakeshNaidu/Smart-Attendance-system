@@ -1,6 +1,7 @@
+const CAMPUS = require('../config/campus');
 // One calculation contract for analytics and existing Student percentages. No writes.
 const campusMonth = value => new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
+  timeZone: CAMPUS.TIMEZONE,
   year: 'numeric',
   month: '2-digit'
 }).format(new Date(value));
@@ -67,7 +68,8 @@ function belowMinimum(attended, eligible, minimum) {
 function result(counts, minimum = null, incomplete = false) {
   const attended = counts.present + counts.late,
     dataQuality = Boolean(incomplete || counts.invalid);
-  const percentage = counts.eligible && !dataQuality ? Math.round(attended * 100 / counts.eligible) : null;
+  // Floored to one decimal so a displayed value never rounds up past the minimum (74.96% shows 74.9%, not 75%).
+  const percentage = counts.eligible && !dataQuality ? Math.floor(attended * 1000 / counts.eligible) / 10 : null;
   const valid = typeof minimum === 'number' && Number.isFinite(minimum) && minimum > 0 && minimum <= 100;
   return {
     ...counts,

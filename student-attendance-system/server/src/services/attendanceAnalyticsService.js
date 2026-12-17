@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const mongoose = require('mongoose');
 const {
   AcademicTerm,
@@ -12,6 +13,8 @@ const A = require('./academicService'),
 const oid = v => new mongoose.Types.ObjectId(A.id(v));
 const same = (a, b) => String(a) === String(b);
 const minimum = term => term ? term.minimumAttendancePercent ?? 75 : null;
+// A subject (offering) may override its term's minimum.
+const minimumFor = offering => offering?.minimumAttendancePercent ?? minimum(offering?.termId);
 const context = query => query.populate('courseId', 'code name state').populate('termId', 'name startDate endDate state minimumAttendancePercent minimumAttendanceUpdatedAt').populate('classGroupId', 'label section state');
 const courseView = o => ({
   offeringId: String(o._id),
@@ -81,7 +84,7 @@ async function authorisedOfferings(req, controls = {}) {
   if (controls.studentId) additional.push({ $or: [{ 'enrolments.studentId': controls.studentId }, { _id: { $in: await LectureSession.distinct('offeringId', { 'roster.studentId': controls.studentId, attendanceStarted: true }) } }] });
   if (academicFilter && additional.length) academicFilter.$and = additional;
   const query = CourseOffering.find(academicFilter ? { $and: [filter, academicFilter] } : filter)
-    .select('courseId termId classGroupId enrolments' + (controls.maxOfferings ? ' revision updatedAt state' : ''));
+    .select('courseId termId classGroupId enrolments minimumAttendancePercent' + (controls.maxOfferings ? ' revision updatedAt state' : ''));
   if (controls.maxOfferings) query.limit(controls.maxOfferings + 1).sort({ _id: 1 }).slice('enrolments', controls.maxEnrolmentsPerOffering + 1).maxTimeMS(15000);
   const offerings = await context(query).lean();
   if (controls.maxOfferings && (offerings.length > controls.maxOfferings || offerings.some(o => o.enrolments.length > controls.maxEnrolmentsPerOffering))) A.fail(422, 'Report scope is too large. Select a class or course offering.');
@@ -117,8 +120,8 @@ async function scope(req, query, controls = {}) {
   }
   if (q.from || q.to) {
     match.scheduledStart = {};
-    if (q.from) match.scheduledStart.$gte = new Date(q.from + 'T00:00:00+05:30');
-    if (q.to) match.scheduledStart.$lte = new Date(q.to + 'T23:59:59.999+05:30');
+    if (q.from) match.scheduledStart.$gte = CAMPUS.dayStart(q.from);
+    if (q.to) match.scheduledStart.$lte = CAMPUS.dayEnd(q.to);
   }
   if (mine) {
     if (req.userRole !== 'student') {
@@ -306,12 +309,12 @@ async function calculate(req, query = {}, includeMonthly = true, controls = {}) 
       name: names.get(p.studentId)?.name || p.name || 'Unavailable profile',
       rollNo: names.get(p.studentId)?.studentId || p.rollNo || '',
       ...courseView(o),
-      ...C.result(p.counts, minimum(o.termId), courses.get(p.offeringId).unknown > 0 || courses.get(p.offeringId).extra > 0)
+      ...C.result(p.counts, minimumFor(o), courses.get(p.offeringId).unknown > 0 || courses.get(p.offeringId).extra > 0)
     };
   });
   const courseRows = selected.map(o => ({
     ...courseView(o),
-    ...finishGroup(courses.get(String(o._id)), minimum(o.termId))
+    ...finishGroup(courses.get(String(o._id)), minimumFor(o))
   }));
   const observed = [...months.keys()].sort(),
     first = q.from?.slice(0, 7) || observed[0],
@@ -388,7 +391,7 @@ async function report(req, query) {
     }])).values()],
     scope: req.userRole === 'teacher' ? 'Only sessions taught by your linked Teacher profile; this may be a partial offering.' : req.userRole === 'student' ? 'Only your own eligible sessions.' : 'Institution-wide records within the selected filters.',
     filters: query,
-    timezone: 'Asia/Kolkata',
+    timezone: CAMPUS.TIMEZONE,
     generatedAt: new Date(),
     elapsedMs: calculated.elapsedMs
   };

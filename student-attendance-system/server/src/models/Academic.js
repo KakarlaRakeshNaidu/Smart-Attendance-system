@@ -54,6 +54,8 @@ const enrolment = interval({ studentId: ref('Student') });
 const offering = new Schema(
     {
         credits: { type: Number, default: 0, min: 0 },
+        // Optional per-subject minimum; when unset the term's minimumAttendancePercent applies.
+        minimumAttendancePercent: { type: Number, min: 1, max: 100 },
         courseId: ref('Course'),
         termId: ref('AcademicTerm'),
         classGroupId: ref('ClassGroup'),
@@ -94,6 +96,8 @@ const lecture = new Schema(
         state: { type: String, enum: ['scheduled', 'completed', 'cancelled'], default: 'scheduled' },
         finalised: { type: Boolean, default: false },
         finalisedAt: Date,
+        // Set when the server finalised a forgotten lecture (see services/autoFinaliseService).
+        autoFinalised: { type: Boolean, default: false },
         attendanceStarted: { type: Boolean, default: false },
         roster: [rosterEntry],
         records: [mark],

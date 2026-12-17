@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const mongoose = require('mongoose');
 const { AcademicTerm, ClassGroup, Course, CourseOffering, LectureSession } = require('../models/Academic');
 const Student = require('../models/Student');
@@ -30,7 +31,7 @@ const range = (start, end) => {
 };
 const campusDate = (value) =>
     new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: CAMPUS.TIMEZONE,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit'
@@ -77,7 +78,8 @@ const assigned = (doc, teacherId, date) =>
 async function roster(doc, date) {
     const ids = [
         ...new Set(
-            doc.enrolments.filter((e) => during(e, date)).map((e) => String(e.studentId._id || e.studentId))
+            // Populated enrolments of deleted profiles have a null studentId; skip them.
+            doc.enrolments.filter((e) => e.studentId && during(e, date)).map((e) => String(e.studentId._id || e.studentId))
         )
     ];
     const students = await Student.find({ _id: { $in: ids } })

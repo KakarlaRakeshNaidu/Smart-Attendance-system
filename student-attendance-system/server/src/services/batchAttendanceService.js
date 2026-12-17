@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const { createHash } = require('crypto');
 const { AcademicTerm, ClassGroup, Course, CourseOffering, LectureSession } = require('../models/Academic');
 const Student = require('../models/Student');
@@ -11,7 +12,13 @@ async function ensure(req) {
         A.fail(403, 'Only a teaching Teacher may record attendance.');
     const today = A.campusDate(new Date()),
         year = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 6 ? 1 : 0);
-    const subject = (req.teacher.subject || 'General attendance').trim();
+    // Teachers may record several subjects per batch; the body's subject wins over the profile default.
+    const subject = A.text(
+        typeof req.body.subject === 'string' && req.body.subject.trim()
+            ? req.body.subject
+            : req.teacher.subject || 'General attendance',
+        'Subject'
+    );
     const code =
         'BATCH-' +
         createHash('sha256').update(subject.toLowerCase()).digest('hex').slice(0, 12).toUpperCase();
@@ -69,8 +76,19 @@ async function ensure(req) {
         { upsert: true, new: true, runValidators: true }
     );
     offering = await A.changeOffering(offering.id, async (current) => {
+        // Students who left the batch (moved, archived or deactivated) are withdrawn from today, exactly
+        // like the admin withdrawal: earlier eligibility is kept, an enrolment that began today is removed.
+        const inBatch = new Set(students.map((s) => String(s._id)));
+        const yesterday = A.campusDate(new Date(Date.parse(today + 'T12:00:00Z') - 86400000));
+        const leaving = (e) => A.during(e, today) && !inBatch.has(String(e.studentId));
         const assignments = current.assignments.map((a) => a.toObject()),
-            enrolments = current.enrolments.map((e) => e.toObject());
+            enrolments = current.enrolments
+                .filter((e) => !(leaving(e) && e.startDate > yesterday))
+                .map((e) => {
+                    const value = e.toObject();
+                    if (leaving(e)) Object.assign(value, { state: 'withdrawn', endDate: yesterday });
+                    return value;
+                });
         if (!assignments.some((a) => String(a.teacherId) === String(req.teacherId) && A.during(a, today)))
             assignments.push({
                 teacherId: req.teacherId,
@@ -89,8 +107,8 @@ async function ensure(req) {
         return { assignments, enrolments };
     });
     await A.activeOffering(offering.id);
-    const scheduledStart = new Date(`${today}T00:00:00+05:30`),
-        scheduledEnd = new Date(`${today}T23:59:59+05:30`);
+    const scheduledStart = CAMPUS.dayStart(today),
+        scheduledEnd = new Date(CAMPUS.dayEnd(today).getTime() - 999);
     try {
         return await LectureSession.create({
             offeringId: offering._id,
@@ -118,12 +136,15 @@ async function ensure(req) {
         throw error;
     }
 }
-async function view(doc) {
-    const data = await A.populated(CourseOffering.findById(doc.offeringId));
-    const teacher = await require('../models/Teacher').findById(doc.teacherId).select('name email subject');
-    const roster = doc.attendanceStarted
-        ? doc.roster
-        : await A.roster(await A.offering(doc.offeringId), doc.campusDate);
+// cache (optional): { offerings: Map<id, populated offering>, teachers: Map<id, teacher> } preloaded by read().
+async function view(doc, cache) {
+    const data = cache
+        ? cache.offerings.get(String(doc.offeringId)) || null
+        : await A.populated(CourseOffering.findById(doc.offeringId));
+    const teacher = cache
+        ? cache.teachers.get(String(doc.teacherId)) || null
+        : await require('../models/Teacher').findById(doc.teacherId).select('name email subject');
+    const roster = doc.attendanceStarted ? doc.roster : data ? await A.roster(data, doc.campusDate) : [];
     const batch = doc.batch?.branch ? doc.batch : null;
     return {
         id: doc.id,
@@ -175,13 +196,20 @@ async function read(req, from, to) {
             filter['batch.' + field] = field === 'academicYear' ? Number(req.query[field]) : req.query[field];
     const docs = await LectureSession.find(filter).sort({ scheduledStart: -1, _id: -1 }).limit(5001);
     if (docs.length > 5000) A.fail(413, 'Choose a narrower date range.');
-    return Promise.all(docs.map(view));
+    // Load each offering and teacher once instead of once per session.
+    const [offerings, teachers] = await Promise.all([
+        A.populated(CourseOffering.find({ _id: { $in: [...new Set(docs.map((d) => String(d.offeringId)))] } })),
+        require('../models/Teacher')
+            .find({ _id: { $in: [...new Set(docs.map((d) => String(d.teacherId)))] } })
+            .select('name email subject')
+    ]);
+    const cache = {
+        offerings: new Map(offerings.map((o) => [String(o._id), o])),
+        teachers: new Map(teachers.map((t) => [String(t._id), t]))
+    };
+    return Promise.all(docs.map((doc) => view(doc, cache)));
 }
 function csv(items) {
-    const cell = (value) => {
-        const text = String(value ?? '');
-        return '"' + (/^[=+@\-\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
-    };
     const rows = [
         [
             'Date',
@@ -212,6 +240,6 @@ function csv(items) {
                 r.source,
                 String(s.finalised)
             ]);
-    return '\uFEFF' + rows.map((row) => row.map(cell).join(',')).join('\r\n');
+    return '\uFEFF' + require('../utils/csv').table(rows);
 }
 module.exports = { ensure, view, read, csv, batchKey };

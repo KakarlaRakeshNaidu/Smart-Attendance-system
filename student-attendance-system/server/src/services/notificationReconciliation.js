@@ -10,12 +10,37 @@ const sources = [...Object.values(Academic), Account];
 const same = (a, b) => String(a?._id || a) === String(b?._id || b);
 const activeInterval = (rows, field, id, day) => rows.some(r => same(r[field], id) && A.during(r, day));
 
+// Marking a class produces a burst of writes; recomputing the whole offering after every single mark
+// is wasted work. Requests within NOTIFICATION_DEBOUNCE_MS are coalesced into one evaluation.
+const DEBOUNCE_MS = Math.max(0, Number(process.env.NOTIFICATION_DEBOUNCE_MS ?? 10000) || 0);
+function enqueueUpdate() {
+    const now = new Date(),
+        target = new Date(+now + DEBOUNCE_MS);
+    // Pipeline update: keep an earlier scheduled attempt, otherwise schedule after the debounce window.
+    // Schema defaults are not applied to pipeline upserts, so they are spelled out with $ifNull.
+    return [
+        {
+            $set: {
+                requested: { $add: [{ $ifNull: ['$requested', 0] }, 1] },
+                completed: { $ifNull: ['$completed', 0] },
+                fence: { $ifNull: ['$fence', 0] },
+                attempts: { $ifNull: ['$attempts', 0] },
+                nextAttemptAt: {
+                    $cond: [{ $eq: ['$pending', true] }, { $min: [{ $ifNull: ['$nextAttemptAt', target] }, target] }, target]
+                },
+                pending: true,
+                createdAt: { $ifNull: ['$createdAt', now] },
+                updatedAt: now
+            }
+        }
+    ];
+}
 async function enqueue(offeringId) {
     try {
-        await NotificationWork.updateOne({ offeringId }, { $inc: { requested: 1 }, $set: { pending: true, nextAttemptAt: new Date(0) } }, { upsert: true });
+        await NotificationWork.updateOne({ offeringId }, enqueueUpdate(), { upsert: true });
     } catch (error) {
         if (error.code !== 11000) throw error;
-        await NotificationWork.updateOne({ offeringId }, { $inc: { requested: 1 }, $set: { pending: true, nextAttemptAt: new Date(0) } });
+        await NotificationWork.updateOne({ offeringId }, enqueueUpdate());
     }
 }
 function offeringFilter(model, source) {
@@ -79,7 +104,7 @@ async function evaluate(offeringId, now = new Date()) {
     if (academicActive) {
         // Reuse the actual shared calculation, without a temporary analytics/date filter.
         const full = await Analytics.calculate({ userRole: 'admin' }, { offeringId: String(o._id) }, false);
-        const empty = calculated => Calculation.result(Calculation.emptyCounts(), term.minimumAttendancePercent ?? 75, calculated.courses.some(c => c.unknownRosterSessions > 0));
+        const empty = calculated => Calculation.result(Calculation.emptyCounts(), o.minimumAttendancePercent ?? term.minimumAttendancePercent ?? 75, calculated.courses.some(c => c.unknownRosterSessions > 0));
         for (const account of accounts) {
             if (account.role === 'student' && students.some(id => same(id, account.studentProfileId)) && activeInterval(o.enrolments, 'studentId', account.studentProfileId, day)) {
                 const metric = full.rows.find(r => same(r.studentId, account.studentProfileId)) || empty(full);

@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const mongoose = require('mongoose');
 const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
@@ -50,7 +51,7 @@ async function history(req, query={}) {
     if(!['all','sessions','legacy'].includes(source)||!['','present','absent','late','not-marked','cancelled'].includes(status))A.fail(400,'Invalid attendance filter.');
     if(query.from)A.day(query.from);if(query.to)A.day(query.to);
     if(query.from&&query.to){A.range(query.from,query.to);if(new Date(query.to)-new Date(query.from)>365*86400000)A.fail(400,'Choose an inclusive date range of at most 366 days.');}
-    const dates={};if(query.from)dates.$gte=new Date(query.from+'T00:00:00+05:30');if(query.to)dates.$lte=new Date(query.to+'T23:59:59.999+05:30');
+    const dates={};if(query.from)dates.$gte=CAMPUS.dayStart(query.from);if(query.to)dates.$lte=CAMPUS.dayEnd(query.to);
     const offeringId=query.offeringId?new mongoose.Types.ObjectId(A.id(query.offeringId)):null;
     if(offeringId)await course(req,offeringId);
     const termId=query.termId?new mongoose.Types.ObjectId(A.id(query.termId)):null;
@@ -79,6 +80,6 @@ async function history(req, query={}) {
             correctionPendingId:row.correctionPendingId||null,correctionAvailable:require('./correctionService').eligibility(s,mine).available,
             correctionUnavailableReason:require('./correctionService').eligibility(s,mine).reason};
     }));
-    return {items,pagination:{page,limit,total,pages:Math.ceil(total/limit)},timezone:'Asia/Kolkata'};
+    return {items,pagination:{page,limit,total,pages:Math.ceil(total/limit)},timezone: CAMPUS.TIMEZONE};
 }
 module.exports={profile,identity,summaries,courses,course,sessionView,history};

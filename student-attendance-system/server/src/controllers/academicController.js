@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const { AcademicTerm, ClassGroup, Course, CourseOffering, LectureSession } = require('../models/Academic');
 const Teacher = require('../models/Teacher');
 const Student = require('../models/Student');
@@ -20,6 +21,26 @@ const wrap = (fn) => async (req, res) => {
     }
 };
 const ok = (res, values, status = 200) => res.status(status).json({ success: true, ...values });
+const audit = (...args) => require('../services/administrationService').audit(...args);
+// A teacher cannot be in two lectures at once, and one offering cannot run twice at the same time.
+// Whole-day batch sessions (batchKey) are excluded; they are attendance registers, not timetable slots.
+async function assertNoOverlap({ teacherId, offeringId, scheduledStart, scheduledEnd }, excludeId) {
+    const clash = await LectureSession.findOne({
+        ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+        state: { $ne: 'cancelled' },
+        batchKey: { $not: { $type: 'string' } },
+        $or: [{ teacherId }, { offeringId }],
+        scheduledStart: { $lt: scheduledEnd },
+        scheduledEnd: { $gt: scheduledStart }
+    })
+        .select('scheduledStart scheduledEnd')
+        .lean();
+    if (clash)
+        A.fail(
+            409,
+            `This lecture overlaps another lecture (${CAMPUS.campusDateTime(clash.scheduledStart)} – ${CAMPUS.campusDateTime(clash.scheduledEnd)}) for the same teacher or offering.`
+        );
+}
 const isStaff = (req) => ['admin', 'teacher'].includes(req.userRole);
 const ownStudent = (req) => {
     if (!req.account.studentProfileId) A.fail(403, 'Student profile not linked.');
@@ -228,6 +249,7 @@ exports.createSession = wrap(async (req, res) => {
     if (stamp.campusDate < doc.termId.startDate || A.campusDate(stamp.scheduledEnd) > doc.termId.endDate)
         A.fail(400, 'Lecture must be within the term.');
     await LectureSession.init();
+    await assertNoOverlap({ teacherId, offeringId: doc._id, ...stamp });
     const item = await LectureSession.create({
         offeringId: doc._id,
         teacherId,
@@ -300,7 +322,14 @@ exports.manageSession = wrap(async (req, res) => {
             A.fail(403, 'Teacher is not assigned on the new lecture date.');
         if (stamp.campusDate < doc.termId.startDate || A.campusDate(stamp.scheduledEnd) > doc.termId.endDate)
             A.fail(400, 'Lecture must be within the term.');
+        if (!session.batchKey) await assertNoOverlap({ teacherId, offeringId: session.offeringId, ...stamp }, session._id);
         return { ...stamp, teacherId, updatedBy: req.accountId };
+    });
+    await audit(req, result.state === 'cancelled' ? 'CANCEL_SESSION' : 'RESCHEDULE_SESSION', 'LectureSession', result.id, {
+        state: result.state,
+        scheduledStart: result.scheduledStart,
+        scheduledEnd: result.scheduledEnd,
+        ...(result.state === 'cancelled' ? { cancellationReason: result.cancellationReason } : {})
     });
     ok(res, { item: await A.view(req, result) });
 });
@@ -380,6 +409,8 @@ exports.finalise = wrap(async (req, res) => {
     ok(res, { item: await A.view(req, result) });
 });
 exports.recognise = wrap(async (req, res) => {
+    // Reject a missing or non-image upload before the session roster is captured.
+    require('../utils/images').decodeImage(req.body.image);
     const session = await A.changeSession(req.params.id, async (current) => {
         const doc = await A.canMark(req, current);
         const roster = current.attendanceStarted ? current.roster : await A.roster(doc, current.campusDate);
@@ -391,7 +422,6 @@ exports.recognise = wrap(async (req, res) => {
         };
     });
     const roster = session.roster;
-    if (typeof req.body.image !== 'string' || !req.body.image) A.fail(400, 'An image is required.');
     // Candidate IDs come only from the authorised roster. Browser candidate fields are ignored.
     const candidates = roster.map((s) => s.rollNo);
     const single = req.body.mode === 'single';
@@ -458,8 +488,8 @@ exports.exportSession = wrap(async (req, res) => {
         'Term',
         'Class',
         'Section',
-        'Start (Asia/Kolkata)',
-        'End (Asia/Kolkata)',
+        'Start (' + CAMPUS.TIMEZONE + ')',
+        'End (' + CAMPUS.TIMEZONE + ')',
         'Teacher',
         'State',
         'Finalised',
@@ -476,8 +506,8 @@ exports.exportSession = wrap(async (req, res) => {
             item.offering.term?.name,
             item.offering.classGroup?.label,
             item.offering.classGroup?.section,
-            new Date(item.scheduledStart).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }),
-            new Date(item.scheduledEnd).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata' }),
+            CAMPUS.campusDateTime(item.scheduledStart),
+            CAMPUS.campusDateTime(item.scheduledEnd),
             item.teacher?.name,
             item.state,
             String(item.finalised),
@@ -486,17 +516,10 @@ exports.exportSession = wrap(async (req, res) => {
             mark?.status || 'not marked'
         ];
     });
-    const csv = (values) =>
-        values
-            .map((v) => {
-                const value = String(v ?? '');
-                return '"' + (/^[=+@-]/.test(value) ? "'" + value : value).replace(/"/g, '""') + '"';
-            })
-            .join(',');
     res.set({
-        'Content-Type': 'text/csv',
+        'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'attachment; filename="session-' + session._id + '.csv"'
-    }).send([header, ...rows].map(csv).join('\r\n'));
+    }).send('\uFEFF' + require('../utils/csv').table([header, ...rows]));
 });
 exports.mySummary = wrap(async (req, res) => {
     ok(res, { items: await require('../services/studentPortalService').summaries(req) });

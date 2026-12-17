@@ -58,7 +58,7 @@ const attendanceSchema = new mongoose.Schema({
     }
 });
 
-// Compound index to prevent duplicate attendance for same date
+// Lookup index for legacy records (not unique: one teacher may hold several sessions per day).
 attendanceSchema.index({ teacherId: 1, date: 1, class: 1, section: 1 });
 
 attendanceSchema.pre('save', function(next) {

@@ -1,3 +1,4 @@
+const CAMPUS = require('../config/campus');
 const { createHash } = require('crypto');
 const { AcademicTerm, ClassGroup } = require('../models/Academic');
 const Account = require('../models/Account');
@@ -17,9 +18,9 @@ const scopeLabel = role => role === 'student' ? 'Only your own eligible sessions
     : 'Institution-wide records within the selected academic and lecture filters.';
 const same = (a, b) => String(a) === String(b);
 const campusTimestamp = value => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata',
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: CAMPUS.TIMEZONE,
         year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(value).map(p => [p.type, p.value]));
-    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}+05:30`;
+    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}${CAMPUS.offsetFor(`${parts.year}-${parts.month}-${parts.day}`)}`;
 };
 function validate(req, query) {
     const allowed = ['type', 'termId', 'offeringId', 'classGroupId', 'teacherId', 'studentId', 'from', 'to', 'page', 'limit', 'sort'];
@@ -119,7 +120,7 @@ async function pass(req, q, check, signal) {
         rows = [...rows, ...additions.map(({ o, studentId }) => {
             const course = calculated.courses.find(c => c.offeringId === String(o._id));
             return { studentId, name: names.get(studentId)?.name || 'Unavailable profile', rollNo: names.get(studentId)?.studentId || '',
-                ...academicView(o), ...C.result(C.emptyCounts(), minimum, course.dataQuality || !names.has(studentId)) };
+                ...academicView(o), ...C.result(C.emptyCounts(), o.minimumAttendancePercent ?? minimum, course.dataQuality || !names.has(studentId)) };
         })];
     }
     if (rows.length > LIMITS.maxRows) A.fail(422, 'Too many report results. Narrow the academic filters.');
@@ -157,7 +158,7 @@ async function generate(req, query, options = {}) {
     const metadata = { reportType: q.type, reportLabel: TYPES[q.type], role: req.userRole, scope: scopeLabel(req.userRole),
         term: r.term, filters: query, filterLabels: r.filterLabels, from: r.from, to: r.to,
         period: r.from === r.term.startDate && r.to === r.term.endDate ? 'Full term' : 'Selected-period report',
-        generatedAt, generatedAtCampus: campusTimestamp(generatedAt), timezone: 'Asia/Kolkata', minimum: r.minimum,
+        generatedAt, generatedAtCampus: campusTimestamp(generatedAt), timezone: CAMPUS.TIMEZONE, minimum: r.minimum,
         thresholdInterpretation: 'Current term application minimum at generation time, not a historical policy or examination decision.',
         legacyExclusion: 'Unmapped legacy attendance is excluded. Existing Legacy attendance remains accessible. Only verified mapped sessions count.',
         dataQuality: 'Missing, duplicate or conflicting finalised marks suppress affected percentages; reads never repair attendance.',

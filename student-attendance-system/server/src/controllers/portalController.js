@@ -118,7 +118,7 @@ exports.summary = D.wrap(async (req, res) => {
     ok(res, {
         summary: {
             overallPercentage:
-                totalConducted && !dataQuality ? Math.round((totalAttended * 100) / totalConducted) : null,
+                totalConducted && !dataQuality ? Math.floor((totalAttended * 1000) / totalConducted) / 10 : null,
             totalConducted,
             totalAttended,
             totalMissed: totalConducted - totalAttended,
