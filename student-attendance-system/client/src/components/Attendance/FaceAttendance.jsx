@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const FaceAttendance = ({ onAttendanceMarked, selectedBatch }) => {
+const FaceAttendance = ({ onAttendanceMarked, selectedBatch, subject = '' }) => {
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
     const [stream, setStream] = useState(null);
@@ -25,13 +25,16 @@ const FaceAttendance = ({ onAttendanceMarked, selectedBatch }) => {
     const [lastResult, setLastResult] = useState(null);
     const [facingMode, setFacingMode] = useState('user'); // 'user' (front) or 'environment' (back)
 
+    // The unmount cleanup reads the stream through a ref; reading state here would only see
+    // the initial null and leave the camera running after navigation.
+    const streamRef = useRef(null);
+    useEffect(() => {
+        streamRef.current = stream;
+    }, [stream]);
+
     useEffect(() => {
         checkFaceApiStatus();
-        return () => {
-            if (stream) {
-                stream.getTracks().forEach((track) => track.stop());
-            }
-        };
+        return () => streamRef.current?.getTracks().forEach((track) => track.stop());
     }, []);
 
     const checkFaceApiStatus = async () => {
@@ -126,7 +129,8 @@ const FaceAttendance = ({ onAttendanceMarked, selectedBatch }) => {
                 academicYear: selectedBatch.academicYear,
                 branch: selectedBatch.branch,
                 section: selectedBatch.section,
-                subsection: selectedBatch.subsection
+                subsection: selectedBatch.subsection,
+                subject: subject.trim()
             };
 
             let result;

@@ -5,6 +5,7 @@ import { useAuth } from '../../context/authContextState';
 import { PageHeader, Dialog } from '../common/Interface';
 import PageSkeleton from '../common/PageSkeleton';
 import api from '../../services/api';
+import { mediaUrl } from '../../utils/media';
 export default function StudentProfile() {
     const { user, logout } = useAuth(),
         [profile, setProfile] = useState(null),
@@ -28,9 +29,6 @@ export default function StudentProfile() {
         };
     }, []);
     if (loading) return <PageSkeleton />;
-    const origin =
-        import.meta.env.VITE_API_BASE_URL ||
-        (import.meta.env.DEV ? 'http://localhost:5000' : window.location.origin);
     return (
         <div className="page-stack">
             <PageHeader
@@ -51,7 +49,7 @@ export default function StudentProfile() {
             <section className="profile-summary">
                 <div className="profile-avatar">
                     {profile?.profilePhoto ? (
-                        <img src={origin + profile.profilePhoto} alt={profile.name} width="88" height="88" />
+                        <img src={mediaUrl(profile.profilePhoto)} alt={profile.name} width="88" height="88" />
                     ) : (
                         <User size={32} />
                     )}

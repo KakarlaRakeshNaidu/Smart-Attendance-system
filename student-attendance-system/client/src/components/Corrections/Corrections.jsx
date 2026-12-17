@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/authContextState';
@@ -17,7 +18,7 @@ const labels = {
 const campus = (value) =>
     value
         ? new Date(value).toLocaleString('en-IN', {
-              timeZone: 'Asia/Kolkata',
+              timeZone: CAMPUS_TIMEZONE,
               dateStyle: 'medium',
               timeStyle: 'short'
           })
@@ -87,7 +88,7 @@ function Context({ item }) {
                 {item.term?.name || 'Unavailable term'} · {item.classGroup?.label} {item.classGroup?.section}
             </p>
             <p>
-                {campus(item.scheduledStart)} – {campus(item.scheduledEnd)} (Asia/Kolkata)
+                {campus(item.scheduledStart)} – {campus(item.scheduledEnd)} ({CAMPUS_TIMEZONE})
             </p>
             <p>Teacher: {item.teacher?.name || 'Unavailable Teacher'}</p>
             {item.student && (
@@ -294,7 +295,7 @@ export function CorrectionQueue() {
                     </button>
                 </form>
                 <p className="text-xs text-zinc-400">
-                    Lecture dates are inclusive in Asia/Kolkata. Decisions never change the original marked
+                    Lecture dates are inclusive in {CAMPUS_TIMEZONE}. Decisions never change the original marked
                     time.
                 </p>
             </section>

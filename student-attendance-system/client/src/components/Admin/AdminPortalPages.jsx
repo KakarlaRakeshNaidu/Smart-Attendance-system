@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import { PageHeader } from '../common/Interface';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -8,7 +9,7 @@ export const inputClass = 'rounded-xl border border-zinc-700 bg-zinc-900 p-2 tex
 const campus = (v) =>
     v
         ? new Date(v).toLocaleString('en-IN', {
-              timeZone: 'Asia/Kolkata',
+              timeZone: CAMPUS_TIMEZONE,
               dateStyle: 'medium',
               timeStyle: 'short'
           })
@@ -305,13 +306,8 @@ export function AdminAccountDetail() {
         setHandoff('');
         try {
             const r = await api.post('/admin/accounts/' + id + '/invitation');
-            setNotice(r.data.message + ' ' + (r.data.note || ''));
-            if (r.data._devOnly_activationToken)
-                setHandoff(
-                    window.location.origin +
-                        '/activate?token=' +
-                        encodeURIComponent(r.data._devOnly_activationToken)
-                );
+            setNotice(r.data.message || 'Invitation reissued.');
+            if (r.data.invitation?.activationUrl) setHandoff(r.data.invitation.activationUrl);
             request.retry();
         } catch (e) {
             setNotice(e.response?.data?.message || 'Could not reissue invitation.');
@@ -364,7 +360,7 @@ export function AdminAccountDetail() {
                     {handoff && (
                         <div className="border border-amber-800 rounded-xl p-3">
                             <p>
-                                Development handoff only. Share privately with the intended account holder.
+                                Activation link. Share it privately with the intended account holder only.
                                 Previous unused links are invalid.
                             </p>
                             <input
@@ -564,7 +560,7 @@ export function AdminAttendance() {
     return (
         <Shell title="Attendance browsing">
             <p className="text-zinc-400">
-                Read-only attendance across Teachers. Dates are inclusive in Asia/Kolkata. Draft marks are
+                Read-only attendance across Teachers. Dates are inclusive in {CAMPUS_TIMEZONE}. Draft marks are
                 provisional; Not marked is not absence. Captured historical rosters are preserved. Legacy
                 records have no inferred course mapping; mapped originals remain labelled.
             </p>

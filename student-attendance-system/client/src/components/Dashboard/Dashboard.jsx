@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import { PageHeader } from '../common/Interface';
 import React, { useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -255,7 +256,7 @@ const Dashboard = () => {
                     (teacher?.name || user?.name || 'Teacher') +
                     ' · ' +
                     new Date().toLocaleDateString('en-IN', {
-                        timeZone: 'Asia/Kolkata',
+                        timeZone: CAMPUS_TIMEZONE,
                         weekday: 'long',
                         day: 'numeric',
                         month: 'long'

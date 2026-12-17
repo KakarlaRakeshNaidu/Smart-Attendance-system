@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Users, UserCheck, ClipboardCheck, ShieldCheck, User } from 'lucide-react';
@@ -110,7 +111,7 @@ export default function AdminDashboard() {
                                 </div>
                                 <time className="field-hint ml-auto text-right">
                                     {new Date(log.createdAt).toLocaleString('en-IN', {
-                                        timeZone: 'Asia/Kolkata',
+                                        timeZone: CAMPUS_TIMEZONE,
                                         day: 'numeric',
                                         month: 'short',
                                         hour: '2-digit',

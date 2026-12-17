@@ -41,6 +41,13 @@ const ROLES = {
         description: 'Manages students and marks attendance.',
         icon: BookOpen,
         color: 'border-blue-500/40 bg-blue-500/10 text-blue-400'
+    },
+    admin: {
+        key: 'admin',
+        label: 'Administrator account',
+        description: 'Full access to people, academics and settings.',
+        icon: ShieldCheck,
+        color: 'border-purple-500/40 bg-purple-500/10 text-purple-400'
     }
 };
 
@@ -59,7 +66,7 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
     const [teacherForm, setTeacherForm] = useState({ name: '', email: '', subject: '' });
 
     const [loading, setLoading] = useState(false);
-    const [result, setResult] = useState(null); // { role, email, name, activationToken }
+    const [result, setResult] = useState(null); // { role, email, name, invitation, message }
 
     const activeRole = lockedRole || selectedRole;
     const roleMeta = ROLES[activeRole];
@@ -105,15 +112,18 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                     setLoading(false);
                     return;
                 }
-                res = await api.post('/admin/onboard-teacher', {
+                const payload = {
                     name: teacherForm.name.trim(),
-                    email: teacherForm.email.trim(),
-                    subject: teacherForm.subject.trim()
-                });
+                    email: teacherForm.email.trim()
+                };
+                if (activeRole === 'teacher') payload.subject = teacherForm.subject.trim();
+                res = await api.post(
+                    activeRole === 'admin' ? '/admin/onboard-admin' : '/admin/onboard-teacher',
+                    payload
+                );
             }
 
             if (res.data.success) {
-                const activationToken = res.data._devOnly_activationToken || null;
                 setResult({
                     role: res.data.account.role,
                     email:
@@ -122,7 +132,8 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                     name:
                         res.data.account?.name ||
                         (activeRole === 'student' ? selectedStudent?.name : teacherForm.name),
-                    activationToken
+                    invitation: res.data.invitation || null,
+                    message: res.data.message || ''
                 });
                 if (onSuccess) onSuccess(res.data.account);
             } else {
@@ -136,12 +147,12 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
     };
 
     const copyToken = () => {
-        if (result?.activationToken) {
-            navigator.clipboard.writeText(
-                window.location.origin + '/activate?token=' + result.activationToken
-            );
-            toast.success('Activation link copied');
-        }
+        const link = result?.invitation?.activationUrl;
+        if (!link) return;
+        navigator.clipboard
+            .writeText(link)
+            .then(() => toast.success('Activation link copied'))
+            .catch(() => toast.error('Could not copy. Select the link and copy it manually.'));
     };
 
     return (
@@ -172,7 +183,7 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
 
                             {/* Admin: clickable role cards */}
                             {isAdmin && (
-                                <div className="grid grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     {Object.values(ROLES).map((r) => {
                                         const Icon = r.icon;
                                         const selected = selectedRole === r.key;
@@ -210,12 +221,12 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                             )}
 
                             {/* Admin-only: administrator note */}
-                            {isAdmin && (
+                            {isAdmin && activeRole === 'admin' && (
                                 <div className="mt-3 flex items-start gap-2 text-xs text-zinc-500">
                                     <ShieldCheck className="h-4 w-4 flex-shrink-0 mt-0.5 text-purple-500/60" />
                                     <span>
-                                        Administrator accounts are created through controlled administrator
-                                        setup (CLI tool). They cannot be created here.
+                                        Administrators can manage every account and setting. Invite only
+                                        trusted staff. Every invitation is recorded in the audit log.
                                     </span>
                                 </div>
                             )}
@@ -318,10 +329,10 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                         )}
 
                         {/* ?? Teacher fields (admin only) ??????????????????? */}
-                        {activeRole === 'teacher' && isAdmin && (
+                        {activeRole !== 'student' && isAdmin && (
                             <div className="space-y-4">
                                 <label className="block text-xs font-medium text-zinc-400  ">
-                                    Teacher details
+                                    {activeRole === 'admin' ? 'Administrator details' : 'Teacher details'}
                                 </label>
                                 <div>
                                     <label className="block text-sm text-zinc-300 mb-1.5">
@@ -359,7 +370,7 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                                         />
                                     </div>
                                 </div>
-                                <div>
+                                <div className={activeRole === 'teacher' ? '' : 'hidden'}>
                                     <label className="block text-sm text-zinc-300 mb-1.5">
                                         Subject <span className="text-zinc-500">(optional)</span>
                                     </label>
@@ -446,14 +457,19 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                             </div>
                         </div>
 
-                        {result.activationToken ? (
+                        {result.invitation?.emailed && (
+                            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                                An activation email was sent to {result.email}.
+                            </div>
+                        )}
+                        {result.invitation?.activationUrl ? (
                             <div className="space-y-2">
                                 <p className="text-xs text-zinc-400 font-medium">
-                                    Activation link (share with account holder):
+                                    Activation link (share privately with the account holder only):
                                 </p>
                                 <div className="flex gap-2">
-                                    <code className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-emerald-300 truncate">
-                                        Activation link ready to copy
+                                    <code className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-emerald-300 truncate select-all">
+                                        {result.invitation.activationUrl}
                                     </code>
                                     <button
                                         id="copy-activation-link"
@@ -464,14 +480,15 @@ const CreateAccount = ({ onClose, onSuccess, initiatorRole = 'admin' }) => {
                                     </button>
                                 </div>
                                 <p className="text-xs text-zinc-600">
-                                    DEV mode: token visible because ENABLE_DEV_ACTIVATION=true. Remove in
-                                    production.
+                                    Anyone with this link can set the password, so do not post it in a
+                                    shared channel.
+                                    {result.invitation.expiresAt &&
+                                        ` It expires ${new Date(result.invitation.expiresAt).toLocaleString()}.`}
                                 </p>
                             </div>
                         ) : (
                             <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
-                                Activation token not returned (production mode). Configure email delivery or
-                                set ENABLE_DEV_ACTIVATION=true to obtain the link.
+                                {result.message || 'Invitation created.'}
                             </div>
                         )}
                     </div>

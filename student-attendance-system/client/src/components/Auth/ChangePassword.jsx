@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Lock, Eye, EyeOff, ShieldCheck, ArrowLeft, KeyRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import teacherService from '../../services/teacherService';
+import authService from '../../services/authService';
+import { passwordProblem, PASSWORD_HINT } from '../../utils/password';
 import toast from 'react-hot-toast';
 import Card from '../common/Card';
 import { useAuth } from '../../context/authContextState';
@@ -43,16 +44,18 @@ const ChangePassword = () => {
             return;
         }
 
-        if (formData.newPassword.length < 6) {
-            toast.error('Password must be at least 6 characters');
+        const problem = passwordProblem(formData.newPassword);
+        if (problem) {
+            toast.error(problem);
             return;
         }
 
         setLoading(true);
 
         try {
-            await teacherService.changePassword(formData.currentPassword, formData.newPassword);
-            toast.success('Password changed successfully');
+            // Other devices are signed out; this session keeps working with the returned token.
+            await authService.changePassword(formData.currentPassword, formData.newPassword);
+            toast.success('Password changed. Other devices have been signed out.');
             setFormData({
                 currentPassword: '',
                 newPassword: '',
@@ -137,12 +140,12 @@ const ChangePassword = () => {
                                 name="newPassword"
                                 id="new-password"
                                 autoComplete="new-password"
-                                minLength={6}
+                                minLength={8}
                                 value={formData.newPassword}
                                 onChange={handleChange}
                                 required
                                 className="input-field pr-10"
-                                placeholder="Enter at least 6 characters"
+                                placeholder={PASSWORD_HINT}
                             />
                             <button
                                 type="button"
@@ -172,7 +175,7 @@ const ChangePassword = () => {
                                 name="confirmPassword"
                                 id="confirm-password"
                                 autoComplete="new-password"
-                                minLength={6}
+                                minLength={8}
                                 value={formData.confirmPassword}
                                 onChange={handleChange}
                                 required

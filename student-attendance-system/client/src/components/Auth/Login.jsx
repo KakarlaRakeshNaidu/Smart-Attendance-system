@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { GraduationCap, ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, HelpCircle } from 'lucide-react';
 import { useAuth } from '../../context/authContextState';
 import { Dialog } from '../common/Interface';
@@ -7,7 +7,10 @@ import toast from 'react-hot-toast';
 export default function Login() {
     const { login, isAuthenticated, role } = useAuth(),
         navigate = useNavigate(),
+        location = useLocation(),
         passwordInput = useRef(null);
+    // PrivateRoute passes the page the user tried to open; return there after signing in.
+    const from = location.state?.from ? location.state.from.pathname + (location.state.from.search || '') : null;
     const [form, setForm] = useState({ email: '', password: '' }),
         [showPassword, setShowPassword] = useState(false),
         [loading, setLoading] = useState(false),
@@ -17,21 +20,23 @@ export default function Login() {
     useEffect(() => {
         if (isAuthenticated && role)
             navigate(
-                role === 'admin'
-                    ? '/admin/dashboard'
-                    : role === 'student'
-                      ? '/student/dashboard'
-                      : '/dashboard',
+                from && from !== '/login'
+                    ? from
+                    : role === 'admin'
+                      ? '/admin/dashboard'
+                      : role === 'student'
+                        ? '/student/dashboard'
+                        : '/dashboard',
                 { replace: true }
             );
-    }, [isAuthenticated, role, navigate]);
+    }, [isAuthenticated, role, navigate, from]);
     async function submit(event) {
         event.preventDefault();
         if (loading) return;
         setLoading(true);
         setError('');
         try {
-            await login(form.email.trim(), form.password, remember);
+            await login(form.email.trim(), form.password, remember, from);
             toast.success('Signed in');
         } catch (failure) {
             setError(
@@ -128,13 +133,9 @@ export default function Login() {
                         <div className="form-field">
                             <div className="flex justify-between gap-4">
                                 <label htmlFor="login-password">Password</label>
-                                <button
-                                    type="button"
-                                    className="text-xs text-zinc-400 hover:text-primary"
-                                    onClick={() => setHelp(true)}
-                                >
+                                <Link to="/forgot-password" className="text-xs text-zinc-400 hover:text-primary">
                                     Forgot password?
-                                </button>
+                                </Link>
                             </div>
                             <div className="relative">
                                 <input
@@ -213,8 +214,9 @@ export default function Login() {
                         <div>
                             <h3>Forgot your password?</h3>
                             <p className="text-sm text-zinc-400 mt-2">
-                                Ask your administrator to reset your password. If you received an activation
-                                invitation, open its link to finish setting up your account.
+                                Use <Link to="/forgot-password" className="text-primary">Forgot password</Link> to
+                                receive a reset link by email, or ask your administrator to reset it. If you
+                                received an activation invitation, open its link to finish setting up your account.
                             </p>
                         </div>
                         <button className="btn-secondary" onClick={() => setHelp(false)}>

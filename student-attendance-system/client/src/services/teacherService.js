@@ -23,13 +23,6 @@ const teacherService = {
         return response.data;
     },
 
-    changePassword: async (currentPassword, newPassword) => {
-        const response = await api.put('/teacher/change-password', {
-            currentPassword,
-            newPassword
-        });
-        return response.data;
-    }
 };
 
 export default teacherService;

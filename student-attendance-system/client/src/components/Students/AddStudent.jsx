@@ -1,6 +1,8 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import studentService from '../../services/studentService';
+import api from '../../services/api';
+import { shareInvitation } from '../../utils/invitation';
 import {
     User,
     Mail,
@@ -22,9 +24,12 @@ const AddStudent = () => {
         studentId: '',
         name: '',
         email: '',
-        class: '',
-        section: ''
+        class: ''
     });
+    const [access, setAccess] = useState([]);
+    const [batchId, setBatchId] = useState('');
+    const [faceConsent, setFaceConsent] = useState(false);
+    const streamRef = useRef(null);
     const [profilePhoto, setProfilePhoto] = useState(null);
     const [previewUrl, setPreviewUrl] = useState(null);
     const [faceImage, setFaceImage] = useState(null);
@@ -38,6 +43,27 @@ const AddStudent = () => {
     const canvasRef = useRef(null);
     const navigate = useNavigate();
 
+    // Batches this teacher may enrol into. Choosing one places the student there.
+    useEffect(() => {
+        api.get('/teacher/my-access')
+            .then((res) => {
+                const list = res.data.access || [];
+                setAccess(list);
+                if (list.length === 1) setBatchId(list[0].id || list[0]._id);
+            })
+            .catch(() => setAccess([]));
+    }, []);
+
+    // Stop the camera when the page unmounts (the ref always holds the live stream).
+    useEffect(() => {
+        streamRef.current = cameraStream;
+    }, [cameraStream]);
+    useEffect(() => {
+        return () => streamRef.current?.getTracks().forEach((track) => track.stop());
+    }, []);
+
+    const batchLabel = (b) => `Year ${b.academicYear} · ${b.branch} · ${b.section} · ${b.subsection}`;
+
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
     };
@@ -46,7 +72,10 @@ const AddStudent = () => {
         const file = e.target.files[0];
         if (file) {
             setProfilePhoto(file);
-            setPreviewUrl(URL.createObjectURL(file));
+            setPreviewUrl((old) => {
+                if (old) URL.revokeObjectURL(old);
+                return URL.createObjectURL(file);
+            });
         }
     };
 
@@ -149,18 +178,31 @@ const AddStudent = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (faceImage && !faceConsent) {
+            toast.error('Confirm that the student consented to face registration, or remove the face image.');
+            return;
+        }
         setLoading(true);
 
         try {
             const data = { ...formData };
+            const batch = access.find((b) => (b.id || b._id) === batchId);
+            if (batch) {
+                data.academicYear = batch.academicYear;
+                data.branch = batch.branch;
+                data.section = batch.section;
+                data.subsection = batch.subsection;
+            }
             if (profilePhoto) {
                 data.profilePhoto = profilePhoto;
             }
             if (faceImage) {
                 data.faceImage = faceImage;
+                data.faceConsent = faceConsent;
             }
 
             const result = await studentService.addStudent(data);
+            await shareInvitation(result.invitation);
 
             if (result.faceWarning) {
                 toast.success('Student added successfully');
@@ -324,6 +366,20 @@ const AddStudent = () => {
                                 </p>
                             </div>
                         )}
+                        {faceImage && (
+                            <label className="mt-3 flex items-start gap-2 text-xs text-zinc-400">
+                                <input
+                                    type="checkbox"
+                                    checked={faceConsent}
+                                    onChange={(e) => setFaceConsent(e.target.checked)}
+                                    className="mt-0.5"
+                                />
+                                <span>
+                                    The student has consented to storing a face template for attendance
+                                    recognition.
+                                </span>
+                            </label>
+                        )}
                         <canvas ref={canvasRef} className="hidden" />
                     </div>
 
@@ -398,18 +454,27 @@ const AddStudent = () => {
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-zinc-300 mb-2">Section</label>
+                            <label className="block text-sm font-medium text-zinc-300 mb-2">Batch</label>
                             <div className="relative">
                                 <Users className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-500" />
-                                <input
-                                    type="text"
-                                    name="section"
-                                    value={formData.section}
-                                    onChange={handleChange}
+                                <select
+                                    value={batchId}
+                                    onChange={(e) => setBatchId(e.target.value)}
                                     className="input-field pl-10"
-                                    placeholder="e.g., A, B, C"
-                                />
+                                >
+                                    <option value="">Not placed yet (profile only)</option>
+                                    {access.map((b) => (
+                                        <option key={b.id || b._id} value={b.id || b._id}>
+                                            {batchLabel(b)}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
+                            {!batchId && (
+                                <p className="mt-1 text-xs text-zinc-500">
+                                    Students without a batch do not appear in lecture rosters or get a login.
+                                </p>
+                            )}
                         </div>
                     </div>
 

@@ -3,6 +3,8 @@ import { readSession, clearSession } from './authStorage';
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL || '/api',
     timeout: 90000,
+    // Sends/receives the HttpOnly media cookie that authorises <img src="/uploads/...">.
+    withCredentials: true,
     headers: { 'Content-Type': 'application/json' }
 });
 api.interceptors.request.use((config) => {

@@ -23,6 +23,8 @@ import {
     Grid
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { passwordProblem } from '../../utils/password';
+import { shareInvitation } from '../../utils/invitation';
 
 const ACADEMIC_YEARS = [
     { value: 1, label: '1st Year' },
@@ -60,17 +62,20 @@ const AddStudent = () => {
     const [showCamera, setShowCamera] = useState(false);
     const [cameraStream, setCameraStream] = useState(null);
     const [facingMode, setFacingMode] = useState('user');
+    const [faceConsent, setFaceConsent] = useState(false);
+    const streamRef = useRef(null);
 
     const videoRef = useRef(null);
     const canvasRef = useRef(null);
     const navigate = useNavigate();
 
+    // Stop the camera when the page unmounts. A ref is used because the cleanup closure
+    // would otherwise only ever see the initial (empty) stream state.
     useEffect(() => {
-        return () => {
-            if (cameraStream) {
-                cameraStream.getTracks().forEach((track) => track.stop());
-            }
-        };
+        streamRef.current = cameraStream;
+    }, [cameraStream]);
+    useEffect(() => {
+        return () => streamRef.current?.getTracks().forEach((track) => track.stop());
     }, []);
 
     const handleChange = (e) => {
@@ -91,7 +96,10 @@ const AddStudent = () => {
         const file = e.target.files[0];
         if (file) {
             setProfilePhoto(file);
-            setPreviewUrl(URL.createObjectURL(file));
+            setPreviewUrl((old) => {
+                if (old) URL.revokeObjectURL(old);
+                return URL.createObjectURL(file);
+            });
         }
     };
 
@@ -192,6 +200,17 @@ const AddStudent = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (formData.password) {
+            const problem = passwordProblem(formData.password);
+            if (problem) {
+                toast.error(problem);
+                return;
+            }
+        }
+        if (faceImage && !faceConsent) {
+            toast.error('Confirm that the student consented to face registration, or remove the face image.');
+            return;
+        }
         setLoading(true);
 
         try {
@@ -201,15 +220,17 @@ const AddStudent = () => {
             }
             if (faceImage) {
                 data.faceImage = faceImage;
+                data.faceConsent = faceConsent;
             }
 
             const result = await studentService.addStudent(data);
+            await shareInvitation(result.invitation);
 
             if (result.faceWarning) {
                 toast.success('Student registered successfully in administration!');
                 toast.error(`Face biometric notice: ${result.faceWarning}`, { duration: 6000 });
             } else {
-                toast.success(result.message || 'Student created successfully with face biometric data!');
+                toast.success(result.message || 'Student created.');
             }
             navigate('/admin/students');
         } catch (error) {
@@ -383,6 +404,20 @@ const AddStudent = () => {
                                     </div>
                                 </div>
                             )}
+                            {faceImage && (
+                                <label className="mt-3 flex items-start gap-2 text-xs text-zinc-400">
+                                    <input
+                                        type="checkbox"
+                                        checked={faceConsent}
+                                        onChange={(e) => setFaceConsent(e.target.checked)}
+                                        className="mt-0.5"
+                                    />
+                                    <span>
+                                        The student has consented to storing a face template for
+                                        attendance recognition.
+                                    </span>
+                                </label>
+                            )}
                             <canvas ref={canvasRef} className="hidden" />
                         </div>
                     </div>
@@ -444,7 +479,7 @@ const AddStudent = () => {
 
                         <div>
                             <label className="block text-xs font-medium text-zinc-400 mb-1.5">
-                                Password (Optional, default is student ID)
+                                Password (optional)
                             </label>
                             <div className="relative">
                                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-zinc-500" />
@@ -454,7 +489,7 @@ const AddStudent = () => {
                                     value={formData.password}
                                     onChange={handleChange}
                                     className="w-full rounded-xl border border-zinc-700 bg-zinc-800 pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-500 focus:border-white focus:outline-none"
-                                    placeholder="Leave blank to use student ID"
+                                    placeholder="Blank sends an activation link instead"
                                 />
                             </div>
                         </div>

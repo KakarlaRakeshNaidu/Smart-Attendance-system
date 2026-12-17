@@ -31,11 +31,15 @@ export const AuthProvider = ({ children }) => {
                 clearAuth();
                 setLoading(false);
             }
-        } catch {
-            if (requestRevision === revision.current) {
-                clearAuth();
-                setLoading(false);
-            }
+        } catch (error) {
+            if (requestRevision !== revision.current) return;
+            // Only a rejected session signs the user out. A network blip or server restart keeps
+            // the cached profile so the page does not bounce to the login screen.
+            const cached = authService.getCurrentUser();
+            if (!error.response && validUser(cached)) setUser(cached);
+            else if (error.response?.status === 401 || !validUser(cached)) clearAuth();
+            else setUser(cached);
+            setLoading(false);
         } finally {
             if (requestRevision === revision.current) setLoading(false);
         }
@@ -54,18 +58,18 @@ export const AuthProvider = ({ children }) => {
         };
     }, []);
 
-    const login = async (email, password, remember = true) => {
+    // `from` is the page that sent the user to /login; return there after signing in.
+    const login = async (email, password, remember = true, from = null) => {
         revision.current++;
         const response = await authService.login(email, password, remember);
         if (response.success && validUser(response.user)) {
             setUser(response.user);
             setLoading(false);
-            navigate(
-                { teacher: '/dashboard', admin: '/admin/dashboard', student: '/student/dashboard' }[
-                    response.user.role
-                ],
-                { replace: true }
-            );
+            const home = { teacher: '/dashboard', admin: '/admin/dashboard', student: '/student/dashboard' }[
+                response.user.role
+            ];
+            const safeFrom = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login';
+            navigate(safeFrom ? from : home, { replace: true });
         }
         return response;
     };

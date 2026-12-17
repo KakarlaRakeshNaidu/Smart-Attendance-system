@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
@@ -179,7 +180,7 @@ function Filters({ role, params, setParams }) {
                 </button>
             </form>
             <p className="text-sm text-zinc-400">
-                Both dates are inclusive in Asia/Kolkata. Blank dates include all available history. With no
+                Both dates are inclusive in {CAMPUS_TIMEZONE}. Blank dates include all available history. With no
                 selected term, each course uses its own term's minimum.
             </p>
         </section>
@@ -230,7 +231,7 @@ function Monthly({ items }) {
         <section className="card p-5 space-y-4">
             <h2 className="font-medium">Monthly attendance trend</h2>
             <p className="text-sm text-zinc-400">
-                Grouped by lecture start time in Asia/Kolkata. Gaps mean no completed eligible sessions or
+                Grouped by lecture start time in {CAMPUS_TIMEZONE}. Gaps mean no completed eligible sessions or
                 incomplete data, never 0% by assumption.
             </p>
             {items.some((r) => r.percentage !== null) ? (
@@ -372,7 +373,7 @@ function MinimumSetting({ selectedTerm, onSaved }) {
                         {request.data.setting.updatedAt
                             ? 'Updated ' +
                               new Date(request.data.setting.updatedAt).toLocaleString('en-IN', {
-                                  timeZone: 'Asia/Kolkata'
+                                  timeZone: CAMPUS_TIMEZONE
                               }) +
                               ' by ' +
                               (request.data.setting.updatedBy?.name || 'Unavailable Administrator')
@@ -416,7 +417,7 @@ export default function AttendanceAnalytics() {
                 <>
                     <p className="text-zinc-400">
                         {data.scope} Period: {params.get('from') || 'First available lecture'} –{' '}
-                        {params.get('to') || 'Latest available lecture'} (Asia/Kolkata).
+                        {params.get('to') || 'Latest available lecture'} ({CAMPUS_TIMEZONE}).
                     </p>
                     <p className="text-sm text-zinc-400">
                         Only completed, finalised sessions count. Present + late is attended. Unmapped legacy

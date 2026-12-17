@@ -5,7 +5,7 @@ import { Check, X, Users, Save } from 'lucide-react';
 import Loader from '../common/Loader';
 import toast from 'react-hot-toast';
 
-const TakeAttendance = ({ onAttendanceMarked, selectedBatch }) => {
+const TakeAttendance = ({ onAttendanceMarked, selectedBatch, subject = '' }) => {
     const [allStudents, setAllStudents] = useState([]);
     const [students, setStudents] = useState([]);
     const [attendance, setAttendance] = useState({});
@@ -147,7 +147,8 @@ const TakeAttendance = ({ onAttendanceMarked, selectedBatch }) => {
                 branch: selectedBatch?.branch || '',
                 section: selectedBatch?.section || '',
                 subsection: selectedBatch?.subsection || '',
-                academicYear: selectedBatch?.academicYear
+                academicYear: selectedBatch?.academicYear,
+                subject: subject.trim()
             };
 
             await attendanceService.takeAttendance(payload);

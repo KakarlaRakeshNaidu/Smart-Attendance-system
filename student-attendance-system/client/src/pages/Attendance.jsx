@@ -40,6 +40,7 @@ const Attendance = () => {
     const [refreshKey, setRefreshKey] = useState(0);
     const [teacherAccess, setTeacherAccess] = useState([]);
     const [selectedBatch, setSelectedBatch] = useState(null);
+    const [subject, setSubject] = useState('');
     const [loadingAccess, setLoadingAccess] = useState(false);
 
     useEffect(() => {
@@ -184,6 +185,17 @@ const Attendance = () => {
                             <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
                                 <span>Authorised roster selected</span>
                             </div>
+                            <label className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
+                                <span className="text-zinc-500">Subject</span>
+                                <input
+                                    value={subject}
+                                    onChange={(e) => setSubject(e.target.value)}
+                                    maxLength={120}
+                                    placeholder={user?.subject || 'General attendance'}
+                                    className="input-field py-1.5 text-xs sm:w-56"
+                                    aria-label="Subject for this attendance"
+                                />
+                            </label>
                         </div>
                     )}
                 </div>
@@ -228,16 +240,21 @@ const Attendance = () => {
                 {activeTab === 'face' && (
                     <FaceAttendance
                         selectedBatch={selectedBatch}
+                        subject={subject}
                         onAttendanceMarked={handleAttendanceMarked}
                     />
                 )}
                 {activeTab === 'photo' && (
-                    <PhotoUpload selectedBatch={selectedBatch} onAttendanceMarked={handleAttendanceMarked} />
+                    <PhotoUpload
+                        selectedBatch={selectedBatch}
+                        subject={subject}
+                        onAttendanceMarked={handleAttendanceMarked} />
                 )}
                 {activeTab === 'take' && (
                     <TakeAttendance
                         key={`take-${refreshKey}-${selectedBatch?.academicYear}-${selectedBatch?.branch}-${selectedBatch?.section}-${selectedBatch?.subsection}`}
                         selectedBatch={selectedBatch}
+                        subject={subject}
                         onAttendanceMarked={handleAttendanceMarked}
                     />
                 )}

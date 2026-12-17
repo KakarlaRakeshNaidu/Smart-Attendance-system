@@ -2,6 +2,8 @@ import { FormField as Field, Dialog as Modal } from '../common/Interface';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { passwordProblem } from '../../utils/password';
+import FaceCaptureDialog from '../common/FaceCaptureDialog';
 import {
     UserPlus,
     Pencil,
@@ -18,7 +20,8 @@ import {
     GitBranch,
     Layers,
     Grid,
-    Check
+    Check,
+    Scan
 } from 'lucide-react';
 
 const ACADEMIC_YEARS = [
@@ -58,6 +61,7 @@ const StudentManagement = () => {
 
     const [modal, setModal] = useState(null); // null | 'create' | 'edit' | 'reset' | 'delete'
     const [selected, setSelected] = useState(null);
+    const [faceTarget, setFaceTarget] = useState(null);
     const [form, setForm] = useState({
         studentId: '',
         name: '',
@@ -233,6 +237,11 @@ const StudentManagement = () => {
 
     const handleReset = async (e) => {
         e.preventDefault();
+        const problem = passwordProblem(resetPwd);
+        if (problem) {
+            setErr(problem);
+            return;
+        }
         setSubmitting(true);
         setErr('');
         try {
@@ -568,6 +577,16 @@ const StudentManagement = () => {
                                                     >
                                                         <RotateCcw className="h-4 w-4" />
                                                     </button>
+                                                    {!isArchived && (
+                                                        <button
+                                                            onClick={() => setFaceTarget(s)}
+                                                            title={s.faceRegistered ? 'Replace face' : 'Register face'}
+                                                            aria-label={s.faceRegistered ? 'Replace face' : 'Register face'}
+                                                            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-700 hover:text-emerald-400 transition-colors"
+                                                        >
+                                                            <Scan className="h-4 w-4" />
+                                                        </button>
+                                                    )}
                                                     <button
                                                         onClick={() => handleArchiveToggle(s)}
                                                         title={
@@ -713,7 +732,7 @@ const StudentManagement = () => {
                             value={resetPwd}
                             onChange={setResetPwd}
                             required
-                            placeholder="Min 6 characters"
+                            placeholder="Min 8 characters, letters and numbers"
                         />
                         {err && <p className="text-sm text-red-400">{err}</p>}
                         {msg && <p className="text-sm text-emerald-400">{msg}</p>}
@@ -797,6 +816,13 @@ const StudentManagement = () => {
                         </div>
                     </div>
                 </Modal>
+            )}
+            {faceTarget && (
+                <FaceCaptureDialog
+                    student={faceTarget}
+                    onClose={() => setFaceTarget(null)}
+                    onRegistered={fetchStudents}
+                />
             )}
         </div>
     );

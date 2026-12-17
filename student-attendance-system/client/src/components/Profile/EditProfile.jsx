@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast';
 import Loader from '../common/Loader';
 import Card from '../common/Card';
+import { mediaUrl } from '../../utils/media';
 
 const EditProfile = () => {
     const { teacher, updateTeacher, loading: authLoading } = useAuth();
@@ -39,7 +40,7 @@ const EditProfile = () => {
             });
             if (teacher.profilePhoto) {
                 setPhotoPreview(
-                    `${import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : window.location.origin)}${teacher.profilePhoto}`
+                    mediaUrl(teacher.profilePhoto)
                 );
             }
         }

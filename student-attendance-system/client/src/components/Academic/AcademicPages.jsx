@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE, campusOffset } from '../../utils/campus';
 import { PageHeader } from '../common/Interface';
 import React, { useEffect, useState, useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -10,18 +11,18 @@ const base = '/academic';
 const fieldClass = 'w-full rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-zinc-100';
 const campus = (value) =>
     new Date(value).toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: CAMPUS_TIMEZONE,
         dateStyle: 'medium',
         timeStyle: 'short'
     });
 const dateToday = () =>
     new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: CAMPUS_TIMEZONE,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit'
     }).format(new Date());
-const toISO = (value) => new Date(value + ':00+05:30').toISOString();
+const toISO = (value) => new Date(value + ':00' + campusOffset(value.slice(0, 10))).toISOString();
 const offeringName = (o) =>
     [o.courseId?.code, o.courseId?.name, o.classGroupId?.label, o.classGroupId?.section, o.termId?.name]
         .filter(Boolean)
@@ -505,7 +506,7 @@ export function OfferingDetail() {
                 <section className="card p-5 space-y-4">
                     <h2 className="font-medium">Teacher assignments / Student enrolments</h2>
                     <p className="text-sm text-zinc-400">
-                        Select existing academic profiles. Dates are inclusive in Asia/Kolkata. Ending a link
+                        Select existing academic profiles. Dates are inclusive in {CAMPUS_TIMEZONE}. Ending a link
                         preserves past session rosters.
                     </p>
                     <form onSubmit={(e) => submit(e, 'link')} className="space-y-3">
@@ -569,7 +570,7 @@ export function OfferingDetail() {
             <section className="card p-5 space-y-3">
                 <h2 className="font-medium">{role === 'student' ? 'My eligibility' : 'Effective roster'}</h2>
                 <Input
-                    label="Roster date (Asia/Kolkata)"
+                    label={`Roster date (${CAMPUS_TIMEZONE})`}
                     type="date"
                     value={date}
                     onChange={(v) => {
@@ -595,7 +596,7 @@ export function OfferingDetail() {
                 <form onSubmit={(e) => submit(e, 'session')} className="card p-5 space-y-3">
                     <h2 className="font-medium">Create lecture session</h2>
                     <p className="text-sm text-zinc-400">
-                        Enter campus time in Asia/Kolkata. Separate time ranges create separate lectures on
+                        Enter campus time in {CAMPUS_TIMEZONE}. Separate time ranges create separate lectures on
                         the same date.
                     </p>
                     {role === 'admin' && (
@@ -735,7 +736,7 @@ export function SessionAttendance() {
                             {item.offering?.classGroup?.section || 'No section'} · {item.offering?.term?.name}
                         </p>
                         <p>
-                            {campus(item.scheduledStart)} – {campus(item.scheduledEnd)} (Asia/Kolkata)
+                            {campus(item.scheduledStart)} – {campus(item.scheduledEnd)} ({CAMPUS_TIMEZONE})
                         </p>
                         <p>
                             Teacher: {item.teacher?.name || 'Missing profile'} · {item.state} ·{' '}
@@ -901,7 +902,7 @@ export function SessionAttendance() {
                                         });
                                     }}
                                 >
-                                    <h3>Reschedule unstarted lecture (Asia/Kolkata)</h3>
+                                    <h3>Reschedule unstarted lecture ({CAMPUS_TIMEZONE})</h3>
                                     <Input
                                         label="New lecture start"
                                         type="datetime-local"

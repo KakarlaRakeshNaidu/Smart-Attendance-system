@@ -4,14 +4,12 @@ import { User, ArrowRight, LogOut, KeyRound, Pencil } from 'lucide-react';
 import { useAuth } from '../../context/authContextState';
 import { PageHeader, Dialog } from '../common/Interface';
 import Loader from '../common/Loader';
+import { mediaUrl } from '../../utils/media';
 export default function TeacherProfile() {
     const { user, teacher, role, logout, loading } = useAuth(),
         [confirm, setConfirm] = useState(false);
     if (loading) return <Loader />;
-    const profile = teacher || user,
-        origin =
-            import.meta.env.VITE_API_BASE_URL ||
-            (import.meta.env.DEV ? 'http://localhost:5000' : window.location.origin);
+    const profile = teacher || user;
     return (
         <div className="page-stack">
             <PageHeader
@@ -28,7 +26,7 @@ export default function TeacherProfile() {
                 <div className="profile-avatar">
                     {profile?.profilePhoto ? (
                         <img
-                            src={origin + profile.profilePhoto}
+                            src={mediaUrl(profile.profilePhoto)}
                             alt={profile?.name || 'Profile'}
                             width="96"
                             height="96"

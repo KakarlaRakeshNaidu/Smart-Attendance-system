@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import authService from '../../services/authService';
 import toast from 'react-hot-toast';
+import { passwordProblem } from '../../utils/password';
 import Loader from '../common/Loader';
 
 const ROLE_META = {
@@ -89,8 +90,9 @@ const Activate = () => {
             toast.error('Passwords do not match');
             return;
         }
-        if (formData.password.length < 6) {
-            toast.error('Password must be at least 6 characters');
+        const problem = passwordProblem(formData.password);
+        if (problem) {
+            toast.error(problem);
             return;
         }
         setLoading(true);
@@ -189,7 +191,7 @@ const Activate = () => {
                                             }
                                             required
                                             className="input-field pl-10 pr-10"
-                                            placeholder="Min 6 characters"
+                                            placeholder="Min 8 characters, letters and numbers"
                                             autoComplete="new-password"
                                         />
                                         <button

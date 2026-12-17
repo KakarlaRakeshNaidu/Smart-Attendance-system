@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip } from 'recharts';
@@ -20,7 +21,7 @@ export default function SessionHistory() {
     }, []);
     const trend = [...sessions].reverse().map((s) => ({
         label: new Date(s.date).toLocaleDateString('en-IN', {
-            timeZone: 'Asia/Kolkata',
+            timeZone: CAMPUS_TIMEZONE,
             day: 'numeric',
             month: 'short'
         }),
@@ -89,7 +90,7 @@ export default function SessionHistory() {
                         >
                             <p className="text-sm font-medium">{s.subject || 'Lecture'}</p>
                             <p className="text-xs text-zinc-400 mt-1">
-                                {new Date(s.date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} ·{' '}
+                                {new Date(s.date).toLocaleString('en-IN', { timeZone: CAMPUS_TIMEZONE })} ·{' '}
                                 {s.finalised ? 'Finalised' : s.state === 'cancelled' ? 'Cancelled' : 'Draft'}{' '}
                                 · {s.records.length} students
                             </p>

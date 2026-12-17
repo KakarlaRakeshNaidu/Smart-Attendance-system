@@ -30,6 +30,8 @@ import {
 import { SkeletonTableRows } from '../common/Skeleton';
 import toast from 'react-hot-toast';
 import Card from '../common/Card';
+import { mediaUrl } from '../../utils/media';
+import FaceCaptureDialog from '../common/FaceCaptureDialog';
 
 const formatAcademicYear = (yr) => {
     if (!yr) return '–';
@@ -59,6 +61,7 @@ const StudentList = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedStudent, setSelectedStudent] = useState(null);
+    const [faceTarget, setFaceTarget] = useState(null);
     const [teacherAccess, setTeacherAccess] = useState([]);
     const [accessLoading, setAccessLoading] = useState(false);
     const [activeBatch, setActiveBatch] = useState(null); // { branch, academicYear, section, subsection }
@@ -242,7 +245,7 @@ const StudentList = () => {
 
     const getProfileUrl = (student) =>
         student.profilePhoto
-            ? `${import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:5000' : window.location.origin)}${student.profilePhoto}`
+            ? mediaUrl(student.profilePhoto)
             : null;
 
     return (
@@ -777,11 +780,27 @@ const StudentList = () => {
                         </div>
                     </div>
                     <div className="dialog-actions">
+                        <button
+                            className="btn-secondary"
+                            onClick={() => {
+                                setFaceTarget(selectedStudent);
+                                setSelectedStudent(null);
+                            }}
+                        >
+                            {selectedStudent.faceRegistered ? 'Replace face' : 'Register face'}
+                        </button>
                         <button className="btn-secondary" onClick={() => setSelectedStudent(null)}>
                             Close
                         </button>
                     </div>
                 </Dialog>
+            )}
+            {faceTarget && (
+                <FaceCaptureDialog
+                    student={faceTarget}
+                    onClose={() => setFaceTarget(null)}
+                    onRegistered={fetchStudents}
+                />
             )}
         </div>
     );

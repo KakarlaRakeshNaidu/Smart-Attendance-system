@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE, campusOffset } from '../../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { Download, ArrowRight, AlertCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -5,7 +6,9 @@ import { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tool
 import api from '../../services/api';
 import { PageHeader } from '../common/Interface';
 import PageSkeleton from '../common/PageSkeleton';
-const campusDate = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+// Same rule as the server: floor to one decimal so 74.96% never displays as 75%.
+const floorPercent = (attended, conducted) => Math.floor((attended * 1000) / conducted) / 10;
+const campusDate = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: CAMPUS_TIMEZONE });
 const attended = (status) => ['present', 'late'].includes(status);
 export default function StudentReports() {
     const [data, setData] = useState([]),
@@ -36,7 +39,7 @@ export default function StudentReports() {
         totalAttended = data.reduce((sum, item) => sum + (item.attended || 0), 0),
         incomplete = data.some((item) => item.dataQuality);
     const percentage =
-        totalConducted && !incomplete ? Math.round((totalAttended * 100) / totalConducted) : null;
+        totalConducted && !incomplete ? floorPercent(totalAttended, totalConducted) : null;
     const sessions = data.flatMap((item) =>
         (item.records || []).map((record) => ({
             ...record,
@@ -93,12 +96,12 @@ export default function StudentReports() {
         .sort((a, b) => a.key.localeCompare(b.key))
         .map((month) => ({
             ...month,
-            label: new Date(month.key + '-15T12:00:00+05:30').toLocaleDateString('en-IN', {
+            label: new Date(month.key + '-15T12:00:00' + campusOffset(month.key + '-15')).toLocaleDateString('en-IN', {
                 month: 'short',
                 year: '2-digit',
-                timeZone: 'Asia/Kolkata'
+                timeZone: CAMPUS_TIMEZONE
             }),
-            percentage: Math.round((month.attended * 100) / month.conducted)
+            percentage: floorPercent(month.attended, month.conducted)
         }));
     function download() {
         const headers = [
@@ -352,7 +355,7 @@ export default function StudentReports() {
                                     >
                                         <td className="font-mono text-xs whitespace-nowrap">
                                             {new Date(record.date).toLocaleDateString('en-IN', {
-                                                timeZone: 'Asia/Kolkata',
+                                                timeZone: CAMPUS_TIMEZONE,
                                                 day: 'numeric',
                                                 month: 'short',
                                                 year: 'numeric'

@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/authContextState';
@@ -8,7 +9,7 @@ const errorMessage = (e) => e.response?.data?.message || 'Notifications are unav
 const campus = (value) =>
     value
         ? new Date(value).toLocaleString('en-IN', {
-              timeZone: 'Asia/Kolkata',
+              timeZone: CAMPUS_TIMEZONE,
               dateStyle: 'medium',
               timeStyle: 'short'
           })
@@ -193,7 +194,7 @@ function Inbox() {
                         <p className="text-sm">{n.reason}</p>
                         <p className="text-xs text-zinc-400">
                             Attendance snapshot {campus(n.snapshotAt)} · Evaluated {campus(n.evaluatedAt)}{' '}
-                            (Asia/Kolkata){n.resolvedAt && ` · Resolved ${campus(n.resolvedAt)}`}
+                            ({CAMPUS_TIMEZONE}){n.resolvedAt && ` · Resolved ${campus(n.resolvedAt)}`}
                         </p>
                         <div className="flex flex-wrap gap-3">
                             {!n.readAt && (

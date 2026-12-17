@@ -1,6 +1,8 @@
 import { FormField as Field, Dialog as Modal } from '../common/Interface';
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
+import { passwordProblem } from '../../utils/password';
+import { shareInvitation } from '../../utils/invitation';
 import {
     UserPlus,
     Pencil,
@@ -151,12 +153,20 @@ const TeacherManagement = () => {
 
     const handleCreate = async (e) => {
         e.preventDefault();
+        if (form.password) {
+            const problem = passwordProblem(form.password);
+            if (problem) {
+                setErr(problem);
+                return;
+            }
+        }
         setSubmitting(true);
         setErr('');
         try {
             const res = await api.post('/admin/teachers', form);
             if (res.data.success) {
                 setMsg('Teacher created');
+                shareInvitation(res.data.invitation);
                 fetchTeachers();
                 setTimeout(closeModal, 1200);
             } else {
@@ -225,6 +235,11 @@ const TeacherManagement = () => {
 
     const handleResetPassword = async (e) => {
         e.preventDefault();
+        const problem = passwordProblem(resetPassword);
+        if (problem) {
+            setErr(problem);
+            return;
+        }
         setSubmitting(true);
         setErr('');
         try {
@@ -566,7 +581,7 @@ const TeacherManagement = () => {
                             value={resetPassword}
                             onChange={setResetPassword}
                             required
-                            placeholder="Min 6 characters"
+                            placeholder="Min 8 characters, letters and numbers"
                         />
                         {err && <p className="text-sm text-red-400">{err}</p>}
                         {msg && <p className="text-sm text-emerald-400">{msg}</p>}

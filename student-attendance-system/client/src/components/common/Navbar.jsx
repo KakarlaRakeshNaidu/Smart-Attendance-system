@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, ChevronRight, User } from 'lucide-react';
@@ -38,7 +39,7 @@ export default function Navbar({ onMenuToggle }) {
         const update = () =>
             setClock(
                 new Date().toLocaleTimeString('en-IN', {
-                    timeZone: 'Asia/Kolkata',
+                    timeZone: CAMPUS_TIMEZONE,
                     hour: '2-digit',
                     minute: '2-digit'
                 })

@@ -3,7 +3,7 @@ import attendanceService from '../../services/batchAttendanceService';
 import { Upload, X, CheckCircle, AlertCircle, Loader, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const PhotoUpload = ({ onAttendanceMarked, selectedBatch }) => {
+const PhotoUpload = ({ onAttendanceMarked, selectedBatch, subject = '' }) => {
     const fileInputRef = useRef(null);
     const [selectedFiles, setSelectedFiles] = useState([]);
     const [previews, setPreviewers] = useState([]);
@@ -80,7 +80,8 @@ const PhotoUpload = ({ onAttendanceMarked, selectedBatch }) => {
                 });
 
                 const payload = {
-                    image: imageBase64
+                    image: imageBase64,
+                    subject: subject.trim()
                 };
                 if (selectedBatch) {
                     payload.academicYear = selectedBatch.academicYear;

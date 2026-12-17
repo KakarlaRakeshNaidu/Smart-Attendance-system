@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE, campusToday } from '../../utils/campus';
 import React, { useEffect, useState, useMemo } from 'react';
 import attendanceService, { isSessionMatchingBatch } from '../../services/batchAttendanceService';
 import studentService from '../../services/studentService';
@@ -68,7 +69,7 @@ const AttendanceList = ({ selectedBatch }) => {
             const batchTag = selectedBatch
                 ? `_${selectedBatch.branch}_${selectedBatch.section}_${selectedBatch.subsection}`
                 : '';
-            a.download = `attendance_${new Date().toISOString().split('T')[0]}${batchTag}.csv`;
+            a.download = `attendance_${campusToday()}${batchTag}.csv`;
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
@@ -403,7 +404,7 @@ const AttendanceList = ({ selectedBatch }) => {
                                                 <Clock className="h-3 w-3 text-zinc-500" />
                                                 {record.markedAt
                                                     ? new Date(record.markedAt).toLocaleTimeString([], {
-                                                          timeZone: 'Asia/Kolkata'
+                                                          timeZone: CAMPUS_TIMEZONE
                                                       })
                                                     : '—'}
                                             </div>

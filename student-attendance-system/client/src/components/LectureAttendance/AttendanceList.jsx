@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import attendanceService from '../../services/attendanceService';
@@ -63,7 +64,7 @@ const AttendanceList = ({ onAttendanceMarked }) => {
         }
     }
     if (loading) return <Loader />;
-    const campus = (date) => new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const campus = (date) => new Date(date).toLocaleString('en-IN', { timeZone: CAMPUS_TIMEZONE });
     return (
         <div className="space-y-4">
             {error && (
@@ -79,7 +80,7 @@ const AttendanceList = ({ onAttendanceMarked }) => {
                 </button>
             </div>
             <p className="text-sm text-zinc-400">
-                Today uses Asia/Kolkata. Every lecture stays separate; unmarked is not absent. Legacy records
+                Today uses {CAMPUS_TIMEZONE}. Every lecture stays separate; unmarked is not absent. Legacy records
                 remain read-only.
             </p>
             {!attendance.length && (
@@ -157,7 +158,7 @@ const AttendanceList = ({ onAttendanceMarked }) => {
                                         <td className="px-3">
                                             {r.markedAt
                                                 ? new Date(r.markedAt).toLocaleTimeString('en-IN', {
-                                                      timeZone: 'Asia/Kolkata'
+                                                      timeZone: CAMPUS_TIMEZONE
                                                   })
                                                 : '—'}
                                         </td>

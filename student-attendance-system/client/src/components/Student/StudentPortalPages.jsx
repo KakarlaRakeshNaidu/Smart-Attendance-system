@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import { PageHeader } from '../common/Interface';
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom';
@@ -5,10 +6,11 @@ import { useAuth } from '../../context/authContextState';
 import api from '../../services/api';
 import Loader from '../common/Loader';
 import { NotificationLink } from '../Notifications/notificationState';
+import { mediaUrl } from '../../utils/media';
 export const campus = (value) =>
     value
         ? new Date(value).toLocaleString('en-IN', {
-              timeZone: 'Asia/Kolkata',
+              timeZone: CAMPUS_TIMEZONE,
               dateStyle: 'medium',
               timeStyle: 'short'
           })
@@ -138,7 +140,7 @@ export function AttendanceTable({ items = [] }) {
                 <thead className="text-zinc-400 text-left">
                     <tr>
                         <th className="p-2">Course / subject</th>
-                        <th className="p-2">Session (Asia/Kolkata)</th>
+                        <th className="p-2">Session ({CAMPUS_TIMEZONE})</th>
                         <th className="p-2">Status</th>
                         <th className="p-2">Session state</th>
                         <th className="p-2">Marked time</th>
@@ -330,7 +332,7 @@ export function AttendanceHistory({ offeringId = '', courses = [] }) {
     return (
         <section className="card p-5 space-y-4">
             <p className="text-sm text-zinc-400">
-                Dates are inclusive in Asia/Kolkata. Unfinalised marks are provisional. Cancelled and
+                Dates are inclusive in {CAMPUS_TIMEZONE}. Unfinalised marks are provisional. Cancelled and
                 unfinalised sessions are excluded from course percentages. Unmapped legacy records remain
                 separate.
             </p>
@@ -597,9 +599,7 @@ export function MyProfile() {
         }
     }
     const s = request.data?.student;
-    const photo = s?.profilePhoto?.startsWith('/uploads/')
-        ? new URL(api.defaults.baseURL, window.location.origin).origin + s.profilePhoto
-        : '';
+    const photo = mediaUrl(s?.profilePhoto) || '';
     return (
         <StudentShell title="My profile">
             <StudentState request={request} />

@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/authContextState';
@@ -489,7 +490,7 @@ export default function SemesterReports() {
                 </form>
                 <p className="text-sm text-zinc-400">
                     Select exactly one term. Blank dates use its full start/end range; both campus dates are
-                    inclusive in Asia/Kolkata. A narrower range is labelled a selected-period report.
+                    inclusive in {CAMPUS_TIMEZONE}. A narrower range is labelled a selected-period report.
                 </p>
                 <div className="flex flex-wrap gap-3">
                     <button className="btn-primary" disabled={request.loading || busy} onClick={generate}>
@@ -555,7 +556,7 @@ export default function SemesterReports() {
                         <p>{data.metadata.scope}</p>
                         <p>
                             {data.metadata.term.name} · {data.metadata.from} – {data.metadata.to} inclusive
-                            (Asia/Kolkata)
+                            ({CAMPUS_TIMEZONE})
                         </p>
                         <p>Generated {data.metadata.generatedAtCampus}</p>
                         <p>

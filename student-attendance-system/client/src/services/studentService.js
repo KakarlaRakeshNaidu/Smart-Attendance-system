@@ -1,5 +1,18 @@
 import api from './api';
 
+const FIELDS = [
+    'studentId',
+    'name',
+    'email',
+    'password',
+    'academicYear',
+    'branch',
+    'section',
+    'subsection',
+    'class',
+    'faceImage'
+];
+
 const studentService = {
     getAllStudents: async () => {
         const response = await api.get('/students');
@@ -12,50 +25,27 @@ const studentService = {
     },
 
     addStudent: async (studentData) => {
-        const hasProfilePhotoFile = studentData.profilePhoto && studentData.profilePhoto instanceof File;
-        const hasFaceImage = !!studentData.faceImage;
+        // Both paths send the same fields. Batch fields are sent only when chosen, so a
+        // teacher's simple form never places a student into a batch it did not pick.
+        const fields = {};
+        for (const key of FIELDS) {
+            const value = studentData[key];
+            if (value !== undefined && value !== null && String(value).trim() !== '') fields[key] = value;
+        }
+        if (studentData.faceImage) fields.faceConsent = studentData.faceConsent === true;
 
-        if (hasProfilePhotoFile || (hasProfilePhotoFile && hasFaceImage)) {
-            // Use FormData for file upload
+        if (studentData.profilePhoto instanceof File) {
             const formData = new FormData();
-            if (studentData.studentId) formData.append('studentId', studentData.studentId);
-            if (studentData.name) formData.append('name', studentData.name);
-            if (studentData.email) formData.append('email', studentData.email);
-            if (studentData.password) formData.append('password', studentData.password);
-            if (studentData.academicYear) formData.append('academicYear', studentData.academicYear);
-            if (studentData.branch) formData.append('branch', studentData.branch);
-            if (studentData.section) formData.append('section', studentData.section);
-            if (studentData.subsection) formData.append('subsection', studentData.subsection);
-            if (studentData.class) formData.append('class', studentData.class);
-            if (studentData.profilePhoto) formData.append('profilePhoto', studentData.profilePhoto);
-            if (studentData.faceImage) formData.append('faceImage', studentData.faceImage);
-
+            Object.entries(fields).forEach(([key, value]) => formData.append(key, String(value)));
+            formData.append('profilePhoto', studentData.profilePhoto);
             const response = await api.post('/students', formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
             return response.data;
         }
 
-        // Use JSON
-        const jsonData = {
-            studentId: studentData.studentId,
-            name: studentData.name,
-            email: studentData.email || '',
-            password: studentData.password || '',
-            academicYear: Number(studentData.academicYear) || 1,
-            branch: studentData.branch || 'CSE',
-            section: studentData.section || 'A',
-            subsection: studentData.subsection || 'A1',
-            class: studentData.class || ''
-        };
-
-        if (hasFaceImage) {
-            jsonData.faceImage = studentData.faceImage;
-        }
-
-        const response = await api.post('/students', jsonData, {
-            headers: { 'Content-Type': 'application/json' }
-        });
+        if (fields.academicYear) fields.academicYear = Number(fields.academicYear);
+        const response = await api.post('/students', fields);
         return response.data;
     },
 
@@ -69,8 +59,11 @@ const studentService = {
         return response.data;
     },
 
-    registerFace: async (id, faceImage) => {
-        const response = await api.post(`/students/${id}/register-face`, { faceImage });
+    registerFace: async (id, faceImage, faceConsent) => {
+        const response = await api.post(`/students/${id}/register-face`, {
+            faceImage,
+            faceConsent: faceConsent === true
+        });
         return response.data;
     },
 

@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../../utils/campus';
 import React, { useState } from 'react';
 import attendanceService from '../../services/attendanceService';
 import { Download, Calendar } from 'lucide-react';
@@ -6,7 +7,7 @@ import toast from 'react-hot-toast';
 const DownloadAttendance = () => {
     const [source, setSource] = useState('all');
     const today = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: CAMPUS_TIMEZONE,
         year: 'numeric',
         month: '2-digit',
         day: '2-digit'
@@ -107,7 +108,7 @@ const DownloadAttendance = () => {
                 </select>
             </label>
             <p className="text-sm text-zinc-400 mb-4">
-                Dates use Asia/Kolkata. CSVs include course, term, class, session identity and finalisation
+                Dates use {CAMPUS_TIMEZONE}. CSVs include course, term, class, session identity and finalisation
                 state; multiple lectures are not combined.
             </p>
             {/* Tabs */}

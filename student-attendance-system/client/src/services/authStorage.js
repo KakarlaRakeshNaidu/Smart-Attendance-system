@@ -14,3 +14,8 @@ export function saveUser(user) {
     const storage = sessionStorage.getItem('token') ? sessionStorage : localStorage;
     storage.setItem('user', JSON.stringify(user));
 }
+// Replace only the token (after a password change), keeping the remembered/temporary choice.
+export function replaceToken(token) {
+    const storage = sessionStorage.getItem('token') ? sessionStorage : localStorage;
+    storage.setItem('token', token);
+}

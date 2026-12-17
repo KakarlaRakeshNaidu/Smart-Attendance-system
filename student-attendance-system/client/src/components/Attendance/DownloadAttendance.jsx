@@ -1,3 +1,4 @@
+import { campusToday } from '../../utils/campus';
 import React, { useState } from 'react';
 import attendanceService from '../../services/batchAttendanceService';
 import { Download, Calendar } from 'lucide-react';
@@ -5,9 +6,9 @@ import toast from 'react-hot-toast';
 
 const DownloadAttendance = () => {
     const [activeTab, setActiveTab] = useState('single');
-    const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-    const [fromDate, setFromDate] = useState(new Date().toISOString().split('T')[0]);
-    const [toDate, setToDate] = useState(new Date().toISOString().split('T')[0]);
+    const [date, setDate] = useState(campusToday());
+    const [fromDate, setFromDate] = useState(campusToday());
+    const [toDate, setToDate] = useState(campusToday());
     const [loading, setLoading] = useState(false);
 
     const handleDownload = async () => {

@@ -1,3 +1,4 @@
+import { CAMPUS_TIMEZONE } from '../utils/campus';
 import React, { useEffect, useState } from 'react';
 import { ClipboardCheck, ClipboardList, Scan, Download, Image } from 'lucide-react';
 import TakeAttendance from '../components/LectureAttendance/TakeAttendance';
@@ -52,7 +53,7 @@ const Attendance = () => {
             : !selected.roster.length
               ? 'No eligible students are enrolled for this lecture. Ask Admin to review enrolments.'
               : '';
-    const campus = (date) => new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const campus = (date) => new Date(date).toLocaleString('en-IN', { timeZone: CAMPUS_TIMEZONE });
     const courseLabel = (o) =>
         [o.courseId?.code, o.courseId?.name, o.classGroupId?.label, o.classGroupId?.section, o.termId?.name]
             .filter(Boolean)
@@ -112,7 +113,7 @@ const Attendance = () => {
                         </select>
                     </label>
                     <label className="text-sm">
-                        Lecture session (Asia/Kolkata)
+                        Lecture session ({CAMPUS_TIMEZONE})
                         <select
                             className="input-field mt-1"
                             aria-label="Lecture session"

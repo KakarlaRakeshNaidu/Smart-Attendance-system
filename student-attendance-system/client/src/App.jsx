@@ -12,6 +12,8 @@ const LandingPage = lazy(() => import('./components/Landing/LandingPage'));
 const Login = lazy(() => import('./components/Auth/Login'));
 const Activate = lazy(() => import('./components/Auth/Activate'));
 const ChangePassword = lazy(() => import('./components/Auth/ChangePassword'));
+const ForgotPassword = lazy(() => import('./components/Auth/PasswordReset').then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./components/Auth/PasswordReset').then((m) => ({ default: m.ResetPassword })));
 const Dashboard = lazy(() => import('./components/Dashboard/Dashboard'));
 const StudentList = lazy(() => import('./components/Students/StudentList'));
 const AddStudent = lazy(() => import('./components/Students/AddStudent'));
@@ -67,7 +69,7 @@ const App = () => {
     const location = useLocation();
     const { isAuthenticated, role } = useAuth();
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const publicPage = ['/', '/login', '/register', '/activate'].includes(location.pathname);
+    const publicPage = ['/', '/login', '/register', '/activate', '/forgot-password', '/reset-password'].includes(location.pathname);
     const shell = isAuthenticated && !publicPage;
     const home =
         role === 'admin' ? '/admin/dashboard' : role === 'student' ? '/student/dashboard' : '/dashboard';
@@ -90,6 +92,8 @@ const App = () => {
                                     <Route path="/login" element={<Login />} />
                                     <Route path="/register" element={<Navigate to="/login" replace />} />
                                     <Route path="/activate" element={<Activate />} />
+                                    <Route path="/forgot-password" element={<ForgotPassword />} />
+                                    <Route path="/reset-password" element={<ResetPassword />} />
                                     <Route path="/access-denied" element={<AccessDenied />} />
                                     <Route path="/change-password" element={guard(<ChangePassword />)} />
                                     <Route path="/dashboard" element={guard(<Dashboard />, ['teacher'])} />
