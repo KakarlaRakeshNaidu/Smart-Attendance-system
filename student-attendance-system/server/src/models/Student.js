@@ -32,6 +32,9 @@ const studentSchema = new mongoose.Schema({
         type: [Number],
         default: []
     },
+    // Recorded biometric consent for the current face registration.
+    faceConsentAt: Date,
+    faceConsentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     class: {
         type: String,
         default: ''

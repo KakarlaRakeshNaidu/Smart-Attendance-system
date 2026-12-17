@@ -1,259 +1,150 @@
-const respondError = require('../utils/respondError');
+const crypto = require('crypto');
 const Account = require('../models/Account');
 const Teacher = require('../models/Teacher');
 const Student = require('../models/Student');
-const { generateToken } = require('../services/jwtService');
+const A = require('../services/academicService');
+const D = require('../services/administrationService');
+const mail = require('../services/mailService');
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const INVITATION_MINUTES = 4320; // 72 hours
+const randomSecret = () => crypto.randomBytes(32).toString('hex');
+function cleanEmail(value) {
+    const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (!EMAIL.test(email)) A.fail(400, 'Enter a valid email address.');
+    return email;
+}
+// Message for staff: the link was emailed, or must be handed over securely.
+const handoff = (invitation) =>
+    invitation.emailed
+        ? 'An activation email was sent.'
+        : 'Email delivery is not configured. Share the activation link with the account holder privately.';
 
-/**
- * Returns whether DEVELOPMENT activation handoff is enabled.
- * Set ENABLE_DEV_ACTIVATION=true in .env to expose raw tokens in responses.
- * Production: leave unset.  Tokens must be delivered out-of-band.
- */
-const devModeActive = () => process.env.ENABLE_DEV_ACTIVATION === 'true';
+// Creates an inactive account with an unusable password and a fresh activation invitation.
+async function invite(fields) {
+    const account = new Account({ ...fields, isActive: false });
+    await account.setPassword(randomSecret());
+    const token = account.generateActivationToken(INVITATION_MINUTES);
+    await account.save();
+    return { account, invitation: await mail.invitation(account, token) };
+}
 
-// ─────────────────────────────────────────────────────────────────────────────
-// GET /api/admin/accounts
-// Admin only — list all accounts
-// ─────────────────────────────────────────────────────────────────────────────
-exports.listAccounts = async (req, res) => {
-    try {
-        const [accounts, studentCount] = await Promise.all([
-            Account.find().select('+activationTokenHash').sort({ createdAt: -1 }),
-            Student.countDocuments({})
-        ]);
-        const safe = accounts.map(a => a.toPublicJSON());
-        return res.status(200).json({ success: true, accounts: safe, count: safe.length, studentCount });
-    } catch (error) {
-        return respondError(res, error);
-    }
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
 // PATCH /api/admin/accounts/:accountId/status
-// Admin only — activate or deactivate an account
-// Cannot deactivate your own account or change other admins via browser UI
-// ─────────────────────────────────────────────────────────────────────────────
-exports.setAccountStatus = async (req, res) => {
+exports.setAccountStatus = D.wrap(async (req, res) => {
+    const { isActive } = req.body;
+    if (typeof isActive !== 'boolean') A.fail(400, 'isActive must be a boolean.');
+    if (req.params.accountId === String(req.accountId)) A.fail(400, 'You cannot change your own account status.');
+    const account = await Account.findById(A.id(req.params.accountId)).select('+activationTokenHash');
+    if (!account) A.fail(404, 'Account not found.');
+    if (isActive && account.activationTokenHash)
+        A.fail(409, 'The account holder must complete password activation first.');
+    if (!isActive && account.role === 'admin' && account.isActive) {
+        const activeAdmins = await Account.countDocuments({ role: 'admin', isActive: true });
+        if (activeAdmins <= 1) A.fail(409, 'At least one active administrator is required.');
+    }
+    account.isActive = isActive;
+    await account.save();
+    await D.audit(req, isActive ? 'ACTIVATE_ACCOUNT' : 'DEACTIVATE_ACCOUNT', 'Account', account.id, { role: account.role });
+    res.json({
+        success: true,
+        message: `Account ${isActive ? 'activated' : 'deactivated'} successfully`,
+        account: account.toPublicJSON()
+    });
+});
+
+// POST /api/admin/onboard-teacher — Teacher profile + invited account
+exports.onboardTeacher = D.wrap(async (req, res) => {
+    const name = A.text(req.body.name, 'Name');
+    const email = cleanEmail(req.body.email);
+    if (await Account.exists({ email })) A.fail(409, 'An account with this email already exists.');
+    let teacher = await Teacher.findOne({ email });
+    if (teacher && (await Account.exists({ teacherProfileId: teacher._id })))
+        A.fail(409, 'This teacher already has an account.');
+    const created = !teacher;
+    if (created) teacher = await Teacher.create({ name, email, subject: typeof req.body.subject === 'string' ? req.body.subject.trim() : '' });
+    let result;
     try {
-        const { accountId } = req.params;
-        const { isActive } = req.body;
+        result = await invite({ name, email, role: 'teacher', teacherProfileId: teacher._id });
+    } catch (error) {
+        if (created) await teacher.deleteOne();
+        throw error;
+    }
+    await D.audit(req, 'ONBOARD_TEACHER', 'Teacher', teacher.id, { name, email });
+    res.status(201).json({
+        success: true,
+        message: 'Teacher account created. ' + handoff(result.invitation),
+        account: result.account.toPublicJSON(),
+        invitation: result.invitation
+    });
+});
 
-        if (typeof isActive !== 'boolean') {
-            return res.status(400).json({ success: false, message: 'isActive must be a boolean' });
-        }
+// POST /api/admin/onboard-admin — additional administrator, invited by email/link
+exports.onboardAdmin = D.wrap(async (req, res) => {
+    const name = A.text(req.body.name, 'Name');
+    const email = cleanEmail(req.body.email);
+    if (await Account.exists({ email })) A.fail(409, 'An account with this email already exists.');
+    const { account, invitation } = await invite({ name, email, role: 'admin' });
+    await D.audit(req, 'ONBOARD_ADMIN', 'Account', account.id, { name, email });
+    res.status(201).json({
+        success: true,
+        message: 'Administrator account created. ' + handoff(invitation),
+        account: account.toPublicJSON(),
+        invitation
+    });
+});
 
-        if (accountId === String(req.accountId)) {
-            return res.status(400).json({ success: false, message: 'You cannot change your own account status' });
-        }
-
-        const account = await Account.findById(accountId).select('+activationTokenHash');
-        if (!account) {
-            return res.status(404).json({ success: false, message: 'Account not found' });
-        }
-
-        // Admins cannot deactivate other admin accounts via browser UI in this upgrade
-        if (account.role === 'admin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Admin account status can only be changed via the CLI setup tool'
-            });
-        }
-
-        if (isActive && account.activationTokenHash) return res.status(409).json({ success: false, message: 'The account holder must complete password activation first.' });
-        account.isActive = isActive;
+// POST /api/admin/onboard-student and /api/teacher/onboard-student
+// Invite an existing Student profile. Teachers may only invite students in their current scope.
+exports.onboardStudent = D.wrap(async (req, res) => {
+    const student = await Student.findById(A.id(req.body.studentProfileId));
+    if (!student) A.fail(404, 'Student record not found.');
+    await D.assertStudentWrite(req, student._id);
+    if (student.status === 'archived') A.fail(409, 'Restore the archived student before inviting them.');
+    if (!student.email) A.fail(400, 'Student has no email address. Add an email to the student record first.');
+    const email = student.email.toLowerCase().trim();
+    let account = await Account.findOne({ email }).select('+activationTokenHash');
+    let invitation;
+    if (account) {
+        if (account.role !== 'student' || String(account.studentProfileId) !== String(student._id))
+            A.fail(409, 'Email belongs to another account or profile.');
+        if (account.isActive) A.fail(409, 'Student already has an active account.');
+        if (!account.activationTokenHash) A.fail(403, 'Account disabled. Contact your administrator.');
+        const token = account.generateActivationToken(INVITATION_MINUTES);
         await account.save();
-
-        return res.status(200).json({
-            success: true,
-            message: `Account ${isActive ? 'activated' : 'deactivated'} successfully`,
-            account: account.toPublicJSON()
-        });
-    } catch (error) {
-        return respondError(res, error);
+        invitation = await mail.invitation(account, token);
+    } else {
+        if (await Account.exists({ studentProfileId: student._id })) A.fail(409, 'Student already has an account linked.');
+        ({ account, invitation } = await invite({ name: student.name, email, role: 'student', studentProfileId: student._id }));
     }
-};
+    await D.audit(req, 'ONBOARD_STUDENT', 'Student', student.id, { email });
+    res.status(201).json({
+        success: true,
+        message: 'Student invitation created. ' + handoff(invitation),
+        account: account.toPublicJSON(),
+        invitation
+    });
+});
 
-// ─────────────────────────────────────────────────────────────────────────────
-// POST /api/admin/onboard-teacher
-// Admin only — create a Teacher profile + Account and issue activation token
-// ─────────────────────────────────────────────────────────────────────────────
-exports.onboardTeacher = async (req, res) => {
-    try {
-        const { name, email, subject } = req.body;
-
-        if (!name || !email) {
-            return res.status(400).json({ success: false, message: 'Name and email are required' });
-        }
-
-        const normalizedEmail = email.toLowerCase().trim();
-
-        // Check for existing account with this email
-        const existingAccount = await Account.findOne({ email: normalizedEmail }).select('+activationTokenHash');
-        if (existingAccount) {
-            return res.status(409).json({ success: false, message: 'An account with this email already exists' });
-        }
-
-        // Check for existing Teacher profile with this email
-        const existingTeacher = await Teacher.findOne({ email: normalizedEmail });
-        if (existingTeacher) {
-            const linked = await Account.findOne({ teacherProfileId: existingTeacher._id });
-            if (linked) {
-                return res.status(409).json({ success: false, message: 'This teacher already has an account' });
-            }
-        }
-
-        // Create Teacher profile
-        let teacher = existingTeacher;
-        if (!teacher) {
-            teacher = await Teacher.create({
-                name,
-                email: normalizedEmail,
-                password: require('crypto').randomBytes(32).toString('hex'), // placeholder, replaced by Account
-                subject: subject || ''
-            });
-        }
-
-        // Create Account with a placeholder hash; real password set on activation
-        const account = new Account({
-            name,
-            email: normalizedEmail,
-            role: 'teacher',
-            isActive: false,
-            teacherProfileId: teacher._id
-        });
-        await account.setPassword(require('crypto').randomBytes(32).toString('hex')); // random placeholder
-
-        const rawToken = account.generateActivationToken(4320); // 72 hours
-        await account.save();
-
-        const response = {
-            success: true,
-            message: 'Teacher account created. Share the activation link.',
-            account: account.toPublicJSON()
-        };
-
-        if (devModeActive()) {
-            response._devOnly_activationToken = rawToken;
-            response._devOnly_note = 'Remove ENABLE_DEV_ACTIVATION from .env in production';
-        } else {
-            response.note = 'Set ENABLE_DEV_ACTIVATION=true in .env to see the activation token during development. In production, configure email delivery.';
-        }
-
-        return res.status(201).json(response);
-    } catch (error) {
-        return respondError(res, error);
-    }
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// POST /api/admin/onboard-student  (also accessible by teacher — see route)
-// Teacher or Admin — initiate student account activation
-// The student record must already exist
-// ─────────────────────────────────────────────────────────────────────────────
-exports.onboardStudent = async (req, res) => {
-    try {
-        const { studentProfileId } = req.body;
-
-        if (!studentProfileId) {
-            return res.status(400).json({ success: false, message: 'studentProfileId is required' });
-        }
-
-        const student = await Student.findById(studentProfileId).select('-faceEmbedding');
-        if (!student) {
-            return res.status(404).json({ success: false, message: 'Student record not found' });
-        }
-
-        if (!student.email) {
-            return res.status(400).json({
-                success: false,
-                message: 'Student has no email address. Add an email to the student record before initiating onboarding.'
-            });
-        }
-
-        const normalizedEmail = student.email.toLowerCase().trim();
-
-        // Check if account already exists
-        let account = await Account.findOne({ email: normalizedEmail }).select('+activationTokenHash');
-        if (account) {
-            if (account.role !== 'student' || String(account.studentProfileId) !== String(student._id)) {
-                return res.status(409).json({ success: false, message: 'Email belongs to another account or profile.' });
-            }
-            if (!account.isActive && !account.activationTokenHash) {
-                return res.status(403).json({ success: false, message: 'Account disabled. Contact your administrator.' });
-            }
-            if (account.isActive) {
-                return res.status(409).json({ success: false, message: 'Student already has an active account' });
-            }
-            // Reissue activation token
-        } else {
-            // Check no other student profile linked
-            const existing = await Account.findOne({ studentProfileId: student._id });
-            if (existing) {
-                return res.status(409).json({ success: false, message: 'Student already has an account linked' });
-            }
-
-            account = new Account({
-                name: student.name,
-                email: normalizedEmail,
-                role: 'student',
-                isActive: false,
-                studentProfileId: student._id
-            });
-            await account.setPassword(require('crypto').randomBytes(32).toString('hex'));
-        }
-
-        const rawToken = account.generateActivationToken(4320);
-        await account.save();
-
-        const response = {
-            success: true,
-            message: 'Student account created. Share the activation link.',
-            account: account.toPublicJSON()
-        };
-
-        if (devModeActive()) {
-            response._devOnly_activationToken = rawToken;
-            response._devOnly_note = 'Remove ENABLE_DEV_ACTIVATION from .env in production';
-        } else {
-            response.note = 'Set ENABLE_DEV_ACTIVATION=true in .env to see the activation token during development.';
-        }
-
-        return res.status(201).json(response);
-    } catch (error) {
-        return respondError(res, error);
-    }
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// GET /api/admin/accounts/:accountId
-// Admin only — get single account details
-// ─────────────────────────────────────────────────────────────────────────────
-exports.getAccount = async (req, res) => {
-    try {
-        const account = await Account.findById(req.params.accountId).select('+activationTokenHash');
-        if (!account) {
-            return res.status(404).json({ success: false, message: 'Account not found' });
-        }
-        return res.status(200).json({ success: true, account: account.toPublicJSON() });
-    } catch (error) {
-        return respondError(res, error);
-    }
-};
-
-// Reissue only an unfinished invitation; account role, password and profile links remain unchanged.
-exports.reissueInvitation = async (req,res) => {
-    try {
-        const account=await Account.findById(req.params.accountId).select('+activationTokenHash +activationTokenExpiry');
-        if(!account)return res.status(404).json({success:false,message:'Account not found'});
-        if(account.role==='admin'||account.isActive||!account.activationTokenHash)return res.status(409).json({success:false,message:'Only pending Student or Teacher invitations can be reissued.'});
-        const previous=account.activationTokenHash;
-        const token=account.generateActivationToken(4320);
-        const changed=await Account.findOneAndUpdate({_id:account._id,isActive:false,activationTokenHash:previous},{$set:{activationTokenHash:account.activationTokenHash,activationTokenExpiry:account.activationTokenExpiry}},{new:true}).select('+activationTokenHash');
-        if(!changed)return res.status(409).json({success:false,message:'Invitation changed. Refresh before trying again.'});
-        res.json({success:true,message:'Invitation reissued. Previous unused activation links no longer work.',account:changed.toPublicJSON(),...(devModeActive()?{_devOnly_activationToken:token}:{note:'Use the existing out-of-band activation handoff. Development handoff is disabled.'})});
-    } catch(e) {respondError(res,e);}
-};
+// POST /api/admin/accounts/:accountId/invitation
+// Reissue only an unfinished invitation; role, password and profile links remain unchanged.
+exports.reissueInvitation = D.wrap(async (req, res) => {
+    const account = await Account.findById(A.id(req.params.accountId)).select('+activationTokenHash +activationTokenExpiry');
+    if (!account) A.fail(404, 'Account not found.');
+    if (account.isActive || !account.activationTokenHash) A.fail(409, 'Only pending invitations can be reissued.');
+    const previous = account.activationTokenHash;
+    const token = account.generateActivationToken(INVITATION_MINUTES);
+    const changed = await Account.findOneAndUpdate(
+        { _id: account._id, isActive: false, activationTokenHash: previous },
+        { $set: { activationTokenHash: account.activationTokenHash, activationTokenExpiry: account.activationTokenExpiry } },
+        { new: true }
+    ).select('+activationTokenHash +activationTokenExpiry');
+    if (!changed) A.fail(409, 'Invitation changed. Refresh before trying again.');
+    const invitation = await mail.invitation(changed, token);
+    await D.audit(req, 'REISSUE_INVITATION', 'Account', account.id, { role: account.role });
+    res.json({
+        success: true,
+        message: 'Invitation reissued. Previous unused activation links no longer work. ' + handoff(invitation),
+        account: changed.toPublicJSON(),
+        invitation
+    });
+});

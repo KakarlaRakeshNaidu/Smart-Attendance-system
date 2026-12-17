@@ -1,18 +1,20 @@
 const express = require('express');
 const { protect, requireRole } = require('../middleware/authMiddleware');
-const { studentUploader } = require('../middleware/uploadMiddleware');
+const { directoryUploader } = require('../middleware/uploadMiddleware');
+const validateRequest = require('../middleware/validateRequest');
 const C = require('../controllers/directoryController'),
     S = require('../controllers/academicDirectoryController'),
     I = require('../controllers/institutionAttendanceController');
 const router = express.Router();
-router.use(protect, requireRole('admin'), require('../middleware/validateRequest'));
+router.use(protect, requireRole('admin'), validateRequest);
 router.get('/stats', C.stats);
 router.get('/audit-logs', C.auditLogs);
 router.get('/teachers/:id/access', C.getAccess);
 router.post('/teachers/:id/access', C.grantAccess);
 router.delete('/teachers/:id/access/:accessId', C.revokeAccess);
 router.get('/:kind(teachers|students)', C.list);
-router.post('/:kind(teachers|students)', studentUploader.single('profilePhoto'), C.create);
+// Multipart bodies are only parsed by multer, so validate them again afterwards.
+router.post('/:kind(teachers|students)', directoryUploader.single('profilePhoto'), validateRequest, C.create);
 router.put('/:kind(teachers|students)/:id/archive', C.archive);
 router.put('/:kind(teachers|students)/:id/reset-password', C.resetPassword);
 router.put('/:kind(teachers|students)/:id', C.update);

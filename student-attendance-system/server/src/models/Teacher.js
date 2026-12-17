@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
 
 const teacherSchema = new mongoose.Schema({
     accountWasActive: { type: Boolean, select: false },
@@ -16,10 +15,10 @@ const teacherSchema = new mongoose.Schema({
         lowercase: true,
         trim: true
     },
+    // Legacy credential kept only so scripts/migrate-accounts.js can move old Teacher
+    // logins into Account. New profiles never store a password here.
     password: {
         type: String,
-        required: [true, 'Password is required'],
-        minlength: 6,
         select: false
     },
     subject: {
@@ -44,17 +43,9 @@ const teacherSchema = new mongoose.Schema({
     }
 });
 
-// Hash password before saving
-teacherSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) return next();
-    this.password = await bcrypt.hash(this.password, 12);
+teacherSchema.pre('save', function (next) {
     this.updatedAt = Date.now();
     next();
 });
-
-// Compare password method
-teacherSchema.methods.comparePassword = async function (candidatePassword) {
-    return await bcrypt.compare(candidatePassword, this.password);
-};
 
 module.exports = mongoose.model('Teacher', teacherSchema);
