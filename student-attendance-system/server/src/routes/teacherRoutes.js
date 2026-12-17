@@ -18,13 +18,7 @@ router.get('/profile', getProfile);
 router.put('/profile', updateProfile);
 router.post('/profile/photo', teacherUploader.single('profilePhoto'), uploadProfilePhoto);
 
-// Password change now lives in /api/auth/change-password (all roles)
-// Keep old route pointing there for any lingering frontend calls
-router.put('/change-password', (req, res) => {
-    res.status(301).json({
-        success: false,
-        message: 'Password change has moved to PUT /api/auth/change-password'
-    });
-});
+// Older clients used this path; it behaves exactly like PUT /api/auth/change-password.
+router.put('/change-password', require('../controllers/authController').changePassword);
 
 module.exports = router;

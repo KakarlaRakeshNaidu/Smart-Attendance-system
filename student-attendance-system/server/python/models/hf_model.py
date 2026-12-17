@@ -7,7 +7,9 @@ import threading
 import numpy as np
 from gradio_client import Client, handle_file
 
-HF_SPACE_URL = "https://nitishsaini44-baffalol-model.hf.space"
+# Face embeddings are computed by this Gradio Space. Student photos are sent to it, so point
+# HF_SPACE_URL at a Space your institution controls (and has consent to use) in production.
+HF_SPACE_URL = os.environ.get("HF_SPACE_URL", "https://nitishsaini44-baffalol-model.hf.space")
 
 class FaceServiceError(Exception):
     def __init__(self, code, message):

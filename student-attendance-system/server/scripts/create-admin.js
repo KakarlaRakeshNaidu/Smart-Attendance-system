@@ -6,11 +6,12 @@
  * readline with echo disabled (password not shown on terminal).
  *
  * Usage:
- *   node scripts/create-admin.js
+ *   node scripts/create-admin.js               (first administrator)
+ *   node scripts/create-admin.js --additional  (another administrator, e.g. recovery)
  *
  * Rules:
- *   - Will NOT create a second admin via this script if one already exists
- *     (prevents accidental duplication).
+ *   - Creates a second admin only with --additional (prevents accidental duplication).
+ *     Administrators can also invite other administrators from the admin portal.
  *   - Never commits credentials ? .env is read at runtime.
  *   - Password is hashed with bcryptjs (12 rounds) before storage.
  */
@@ -19,6 +20,8 @@ require('dotenv').config({ path: __dirname + '/../.env' });
 const mongoose = require('mongoose');
 const readline = require('readline');
 const Account = require('../src/models/Account');
+const { passwordProblem } = require('../src/utils/password');
+const additional = process.argv.includes('--additional');
 
 async function connect() {
     const uri = process.env.MONGODB_URI;
@@ -67,9 +70,9 @@ async function main() {
 
     // Check for existing admin accounts
     const existingAdmin = await Account.findOne({ role: 'admin' });
-    if (existingAdmin) {
+    if (existingAdmin && !additional) {
         console.log('\nAn Admin account already exists:', existingAdmin.email);
-        console.log('This script only creates the FIRST admin. To manage admins, use the CLI or database directly.');
+        console.log('Invite more administrators from the admin portal, or rerun with --additional.');
         await mongoose.disconnect();
         process.exit(0);
     }
@@ -83,16 +86,21 @@ async function main() {
 
     let password;
     try {
-        password = await askPassword('Admin password (min 6 chars): ');
+        password = await askPassword('Admin password (min 8 chars, letters and numbers): ');
     } catch (e) {
         // Fallback if raw mode not available (e.g. piped input)
         const rl2 = readline.createInterface({ input: process.stdin, output: process.stdout });
-        password = await ask(rl2, 'Admin password (min 6 chars): ');
+        password = await ask(rl2, 'Admin password (min 8 chars, letters and numbers): ');
         rl2.close();
     }
 
-    if (!name.trim() || !email.trim() || password.length < 6) {
-        console.error('Name, email and a password of at least 6 characters are required.');
+    const problem = !name.trim()
+        ? 'A name is required.'
+        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+          ? 'A valid email address is required.'
+          : passwordProblem(password);
+    if (problem) {
+        console.error(problem);
         await mongoose.disconnect();
         process.exit(1);
     }

@@ -2,9 +2,9 @@
 # Face embeddings are extracted via the remote HuggingFace Gradio Space:
 #   https://huggingface.co/spaces/nitishsaini44/baffaloL_model
 from flask import Flask, request, jsonify
-from flask_cors import CORS
 import numpy as np
 import base64
+import hmac
 import os
 from datetime import datetime
 from pymongo import MongoClient
@@ -21,7 +21,8 @@ except ImportError:
 from models.hf_model import HFSpaceModel, FaceServiceError
 
 app = Flask(__name__)
-CORS(app)
+# Server-to-server API only (no browser CORS). Base64 images are capped at ~10 MB decoded.
+app.config['MAX_CONTENT_LENGTH'] = int(os.environ.get('FACE_MAX_REQUEST_BYTES', 16 * 1024 * 1024))
 
 # MongoDB Connection — supports both MONGODB_URI (Node.js convention) and MONGO_URI
 MONGO_URI = (
@@ -38,12 +39,51 @@ print("Initializing face service...")
 model = HFSpaceModel()
 print("Face service ready. The remote model connects when needed.")
 
-THRESHOLD = 0.5
+# A face matches only when its best similarity exceeds THRESHOLD and beats the second-best
+# registered student by at least MARGIN; near-ties are treated as unrecognised.
+THRESHOLD = float(os.environ.get('FACE_MATCH_THRESHOLD', '0.5'))
+MARGIN = float(os.environ.get('FACE_MATCH_MARGIN', '0.05'))
+API_KEY = os.environ.get('FACE_API_KEY', '')
+PUBLIC_PATHS = {'/api/health'}
 
 def face_error(error):
     if isinstance(error, FaceServiceError):
         return {"message": str(error), "code": error.code}
     return {"message": "Face service request failed. Check the service configuration.", "code": "FACE_SERVICE"}
+
+
+@app.before_request
+def authenticate():
+    """Every endpoint except the liveness probe requires the shared backend key.
+    Without FACE_API_KEY only loopback callers (local development) are accepted."""
+    if request.path in PUBLIC_PATHS:
+        return None
+    if API_KEY:
+        supplied = request.headers.get('X-Face-Api-Key', '')
+        if not hmac.compare_digest(supplied.encode(), API_KEY.encode()):
+            return jsonify(success=False, code="FACE_AUTH", message="Face service authentication failed."), 401
+    elif request.remote_addr not in ('127.0.0.1', '::1'):
+        return jsonify(success=False, code="FACE_AUTH", message="Set FACE_API_KEY to allow non-local access."), 403
+    return None
+
+
+@app.errorhandler(413)
+def too_large(_error):
+    return jsonify(success=False, message="Image is too large. Use an image under 10 MB."), 413
+
+
+def best_match(similarities):
+    """Return (index, score) for an unambiguous best match, or (None, score)."""
+    best_idx = int(np.argmax(similarities))
+    best_score = float(similarities[best_idx])
+    if best_score <= THRESHOLD:
+        return None, best_score
+    if len(similarities) > 1:
+        second = float(np.partition(similarities, -2)[-2])
+        if best_score - second < MARGIN:
+            return None, best_score
+    return best_idx, best_score
+
 
 @app.before_request
 def validate_body():
@@ -66,7 +106,6 @@ def decode_base64_to_bytes(base64_string):
     """Convert base64 string to raw image bytes"""
     try:
         if not base64_string:
-            print("Error: Empty base64 string")
             return None
 
         # Remove data URL prefix if present
@@ -84,12 +123,10 @@ def decode_base64_to_bytes(base64_string):
         img_bytes = base64.b64decode(base64_string)
 
         if len(img_bytes) == 0:
-            print("Error: Decoded image data is empty")
             return None
 
         return img_bytes
-    except Exception as e:
-        print(f"Error decoding image: {str(e)}")
+    except Exception:
         return None
 
 def get_all_students_with_embeddings(candidate_ids=None):
@@ -105,7 +142,6 @@ def get_all_students_with_embeddings(candidate_ids=None):
                 "name": student['name'],
                 "embedding": np.array(embedding)
             }
-    print(f"[DEBUG] Found {len(result)} students with face embeddings")
     return result
 
 @app.route('/api/health', methods=['GET'])
@@ -131,11 +167,11 @@ def health_check_full():
             "database": "MongoDB connected",
             "registeredFaces": student_count
         })
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
             "message": "API running but database unavailable"
-        }), 503 if isinstance(e, FaceServiceError) else 500
+        }), 503
 
 @app.route('/api/add-student', methods=['POST'])
 def add_student():
@@ -197,7 +233,6 @@ def add_student():
         })
 
     except Exception as e:
-        print("Face registration request failed.")
         return jsonify({
             "success": False,
             **face_error(e)
@@ -276,7 +311,6 @@ def recognize_face():
 
         # Get face embeddings from HuggingFace Space
         faces = model.get_faces(img_bytes)
-        print(f"[DEBUG] Detected {len(faces)} faces")
 
         if len(faces) == 0:
             return jsonify({
@@ -305,17 +339,12 @@ def recognize_face():
             # Compute all similarities at once via matrix multiplication
             similarities = np.dot(face_normalized, registered_normalized.T).flatten()
 
-            best_idx = np.argmax(similarities)
-            best_score = similarities[best_idx]
-            best_match = student_ids[best_idx]
-
-            print(f"[DEBUG] Best match: {best_match} with score {best_score:.4f} (threshold={THRESHOLD})")
-
-            if best_score > THRESHOLD:
+            best_idx, best_score = best_match(similarities)
+            if best_idx is not None and all(r["studentId"] != student_ids[best_idx] for r in recognized_students):
                 recognized_students.append({
-                    "studentId": best_match,
+                    "studentId": student_ids[best_idx],
                     "name": student_names[best_idx],
-                    "confidence": float(best_score)
+                    "confidence": best_score
                 })
 
         if len(recognized_students) == 0:
@@ -331,7 +360,6 @@ def recognize_face():
         })
 
     except Exception as e:
-        print(f"Error in recognize: {str(e)}")
         return jsonify({
             "success": False,
             **face_error(e)
@@ -402,20 +430,17 @@ def recognize_multiple_faces():
         # This is the parallel operation — all comparisons happen simultaneously via BLAS
         similarity_matrix = np.dot(face_normalized, registered_normalized.T)
 
-        # Find best match for each face (vectorized)
-        best_indices = np.argmax(similarity_matrix, axis=1)   # Shape: (num_faces,)
-        best_scores = np.max(similarity_matrix, axis=1)        # Shape: (num_faces,)
-
-        # Build results
+        # Find the unambiguous best match for each face
         recognized = []
         unrecognized_count = 0
 
-        for i, (best_idx, score) in enumerate(zip(best_indices, best_scores)):
-            if score > THRESHOLD:
+        for row in similarity_matrix:
+            best_idx, score = best_match(row)
+            if best_idx is not None:
                 recognized.append({
                     "studentId": student_ids[best_idx],
                     "name": student_names[best_idx],
-                    "confidence": float(score)
+                    "confidence": score
                 })
             else:
                 unrecognized_count += 1
