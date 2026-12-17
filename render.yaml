@@ -12,6 +12,9 @@ services:
         sync: false
       - key: HF_TOKEN
         sync: false
+      # Shared secret required on every face request; the backend reads the same value.
+      - key: FACE_API_KEY
+        generateValue: true
 
   # ── Node.js / Express Backend API ──
   - type: web
@@ -34,3 +37,20 @@ services:
         sync: false
       - key: FACE_API_URL
         sync: false
+      - key: FACE_API_KEY
+        fromService:
+          type: web
+          name: sas-face-api
+          envVarKey: FACE_API_KEY
+      - key: CAMPUS_TIMEZONE
+        value: Asia/Kolkata
+      # Optional: SMTP connection URL and sender for activation and password-reset emails.
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # The frontend is hosted on another site (for example Vercel), so the HttpOnly
+      # cookie that authorises profile photos must be sent cross-site. Use "lax" when
+      # the frontend proxies /api and /uploads from the same site.
+      - key: MEDIA_COOKIE_SAMESITE
+        value: none

@@ -15,6 +15,10 @@ services:
     environment:
       MONGODB_URI: mongodb://mongo:27017/attendance_system
       HF_TOKEN: ${HF_TOKEN:-}
+      # Shared secret the backend sends; requests without it are rejected.
+      FACE_API_KEY: ${FACE_API_KEY:?Set a private FACE_API_KEY in your environment or Docker env file}
+      FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.5}
+      FACE_MATCH_MARGIN: ${FACE_MATCH_MARGIN:-0.05}
     depends_on:
       mongo:
         condition: service_healthy
@@ -26,9 +30,15 @@ services:
       PORT: 5000
       MONGODB_URI: mongodb://mongo:27017/attendance_system
       JWT_SECRET: ${JWT_SECRET:?Set a private JWT_SECRET in your environment or Docker env file}
-      JWT_EXPIRES_IN: 7d
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       FACE_API_URL: http://face-api:5001/api
+      FACE_API_KEY: ${FACE_API_KEY:?Set a private FACE_API_KEY in your environment or Docker env file}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      CAMPUS_TIMEZONE: ${CAMPUS_TIMEZONE:-Asia/Kolkata}
+      # Optional SMTP delivery for activation and password-reset emails.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      AUTO_FINALISE_HOURS: ${AUTO_FINALISE_HOURS:-12}
     volumes:
       - uploads:/app/uploads
     depends_on:
@@ -37,7 +47,10 @@ services:
       face-api:
         condition: service_started
   frontend:
-    build: ./student-attendance-system/client
+    build:
+      context: ./student-attendance-system/client
+      args:
+        VITE_CAMPUS_TIMEZONE: ${CAMPUS_TIMEZONE:-Asia/Kolkata}
     restart: unless-stopped
     ports:
       - "${CLIENT_PORT:-8080}:80"

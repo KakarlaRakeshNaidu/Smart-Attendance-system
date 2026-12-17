@@ -4,6 +4,8 @@ COPY package*.json ./
 RUN npm ci
 COPY . .
 ENV VITE_API_URL=/api
+ARG VITE_CAMPUS_TIMEZONE=Asia/Kolkata
+ENV VITE_CAMPUS_TIMEZONE=$VITE_CAMPUS_TIMEZONE
 RUN npm run build
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf

@@ -62,13 +62,9 @@
 !/student-attendance-system/server/
 !/student-attendance-system/server/package.json
 !/student-attendance-system/server/package-lock.json
-!/student-attendance-system/server/vercel.json
 !/student-attendance-system/server/Dockerfile
 !/student-attendance-system/server/.dockerignore
 !/student-attendance-system/server/.env.example
-!/student-attendance-system/server/api/
-!/student-attendance-system/server/api/**/
-!/student-attendance-system/server/api/**/*.js
 !/student-attendance-system/server/src/
 !/student-attendance-system/server/src/**/
 !/student-attendance-system/server/src/**/*.[jt]s
@@ -168,6 +164,14 @@ graphify/
 .graphify/
 AGENTS.md
 CLAUDE.md
+# Local workspace leftovers, OS files and compiled binaries.
+/IS.md
+/scripts/
+/Microsoft.PowerShell.Core/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.exe
 *.md
 # Public installation, architecture and deployment instructions.
 !/README.md
